@@ -845,7 +845,7 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
         Raises
         ------
         ValueError
-            If all arguments don't have zero fill-values.
+            If the operands' fill values are unsupported by [`sparse.dot`][].
 
         See Also
         --------
