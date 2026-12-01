@@ -80,6 +80,30 @@ def test_tensordot(a_shape, b_shape, axes, a_format, b_format):
     assert isinstance(sa_sb, np.ndarray)
 
 
+def test_float16_dot():
+    x = np.array([[300, 300, 1]], dtype=np.float16)
+    y = np.array([[300], [-300], [1]], dtype=np.float16)
+    result = sparse.dot(COO.from_numpy(x), COO.from_numpy(y))
+    assert isinstance(result, COO)
+    assert_eq(result, np.dot(x, y))
+
+
+@pytest.mark.parametrize("format", ["coo", "dok", "gcxs"])
+def test_float16_tensordot_scalar(format):
+    scalar = COO(np.empty((0, 1), dtype=int), np.array([2], dtype=np.float16), shape=(), fill_value=0)
+    x = np.array([3, 4], dtype=np.float16)
+    assert_eq(sparse.tensordot(scalar.asformat(format), COO.from_numpy(x), axes=0), 2 * x)
+
+
+def test_float16_tensordot_empty_gcxs():
+    x = GCXS.from_numpy(np.empty((0, 3), dtype=np.float16), compressed_axes=(0,))
+    y = GCXS.from_numpy(np.eye(3, dtype=np.float16), compressed_axes=(0,))
+    result = sparse.tensordot(x, y, axes=1, return_type=GCXS)
+    assert isinstance(result, GCXS)
+    assert result.compressed_axes == (0,)
+    assert_eq(result, np.empty((0, 3), dtype=np.float16))
+
+
 def test_tensordot_empty():
     x1 = np.empty((0, 0, 0))
     x2 = np.empty((0, 0, 0))
