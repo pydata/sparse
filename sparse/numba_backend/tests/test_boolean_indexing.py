@@ -7,6 +7,18 @@ import numpy as np
 
 
 @pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("as_list", [False, True])
+def test_multidimensional_dense_boolean_mask(format, as_list):
+    dense = np.array([[3, 4], [5, 6]])
+    x = sparse.COO.from_numpy(dense).asformat(format)
+    mask = np.eye(2, dtype=bool)
+
+    with pytest.raises(IndexError, match="one-dimensional"):
+        x[mask.tolist() if as_list else mask]
+    assert_eq(x[sparse.COO.from_numpy(mask)], dense[mask])
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
 @pytest.mark.parametrize("mask_format", ["coo", "gcxs", "dok"])
 @pytest.mark.parametrize("mask_fill", [False, True])
 @pytest.mark.parametrize("fill_value", [0, 2, np.nan])
