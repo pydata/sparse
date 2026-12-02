@@ -80,6 +80,33 @@ def test_tensordot(a_shape, b_shape, axes, a_format, b_format):
     assert isinstance(sa_sb, np.ndarray)
 
 
+@pytest.mark.parametrize("constant_left", [True, False])
+@pytest.mark.parametrize("return_type", [sparse.COO, sparse.GCXS, np.ndarray])
+def test_tensordot_uniform(constant_left, return_type):
+    other = np.array([[0, 75, 75], [0, 0, 0]], dtype=np.int8)
+    constant = sparse.full((2, 3, 4), 2, dtype=np.int8)
+    a, b = (constant, sparse.COO.from_numpy(other.T)) if constant_left else (sparse.COO.from_numpy(other), constant)
+    axes = (1, 0) if constant_left else (1, 1)
+    result = sparse.tensordot(a, b, axes=axes, return_type=return_type)
+    assert isinstance(result, return_type)
+    assert_eq(result, np.tensordot(a.todense(), b.todense(), axes=axes))
+
+
+def test_dot_ones_and_sparse_tensor():
+    values = sparse.COO([[1, 2], [0, 1]], [1, 2], shape=(1_000_000, 3))
+    result = sparse.ones((2, 3, 1_000_000)).dot(values)
+    assert_eq(result, np.broadcast_to([1.0, 2.0, 0.0], (2, 3, 3)))
+    assert sparse.dot(sparse.ones(3), sparse.COO([1, 2], [1, 1], shape=(3,))) == 2
+    with pytest.raises(ValueError, match="shape-mismatch"):
+        sparse.dot(sparse.ones(1), sparse.ones(3))
+
+
+def test_dot_uniform_dense_result():
+    result = sparse.dot(sparse.ones((2, 3)), np.arange(6).reshape(3, 2))
+    result[0, 0] = -1
+    np.testing.assert_array_equal(result, [[-1, 9], [6, 9]])
+
+
 def test_tensordot_empty():
     x1 = np.empty((0, 0, 0))
     x2 = np.empty((0, 0, 0))
