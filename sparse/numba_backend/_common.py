@@ -3167,8 +3167,8 @@ def repeat(a, repeats, axis: int | None = None):
         a = a.reshape(-1)
         axis = 0
         axis_is_none = True
-    if axis < 0:
-        axis = a.ndim + axis
+    else:
+        axis = normalize_axis(axis, a.ndim)
     axes[a.ndim - 1], axes[axis] = axes[axis], axes[a.ndim - 1]
     new_shape[axis] *= repeats
     a = expand_dims(a, axis=axis + 1)
