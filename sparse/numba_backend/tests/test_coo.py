@@ -2366,6 +2366,14 @@ def test_flip(axis):
     np.testing.assert_equal(result.todense(), expected)
 
 
+@pytest.mark.parametrize("axis", [(0, 0), (1, -1)])
+def test_flip_rejects_duplicate_axes(axis):
+    array = COO.from_numpy(np.arange(6).reshape(2, 3))
+
+    with pytest.raises(ValueError, match="repeated axis"):
+        sparse.flip(array, axis=axis)
+
+
 @pytest.mark.parametrize("fill_value", [-1, 0, 1, 3])
 @pytest.mark.parametrize(
     "indices,axis",
