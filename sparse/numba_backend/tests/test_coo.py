@@ -1405,6 +1405,13 @@ class TestRoll:
         assert_eq(np.roll(x, shift, axis=ax), sparse.roll(xs, shift, axis=ax))
         assert_eq(np.roll(x, shift, axis=ax), sparse.roll(x, shift, axis=ax))
 
+    @pytest.mark.parametrize("shift", [1, (1,), np.array([1, 1, 1])])
+    def test_broadcast_shift_over_repeated_axes(self, shift):
+        x = np.arange(12).reshape(3, 4)
+        axes = (0, 1, 1)
+
+        assert_eq(np.roll(x, shift, axis=axes), sparse.roll(COO.from_numpy(x), shift, axis=axes))
+
     # test original is unchanged #
     @pytest.mark.parametrize("shift", [0, 2, -2, 20, -20])
     @pytest.mark.parametrize("ax", [None, 0, 1, (0, 1)])
