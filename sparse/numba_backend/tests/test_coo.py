@@ -2668,6 +2668,16 @@ def test_diff_matches_numpy(ndim, shape_range, n, use_prepend, use_append):
 
 
 @pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("axis, n", [(0, 1), (-1, 2)])
+def test_diff_boolean_matches_numpy(format, axis, n):
+    x = np.array([[True, True, False, True], [False, True, True, False], [True, False, False, False]])
+    result = sparse.diff(sparse.asarray(x, format=format), axis=axis, n=n)
+
+    assert result.dtype == np.dtype(bool)
+    assert_eq(result, np.diff(x, axis=axis, n=n))
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
 @pytest.mark.parametrize("use_prepend, use_append", [(False, False), (True, False), (False, True), (True, True)])
 def test_diff_zero_order(format, use_prepend, use_append):
     array = np.arange(6).reshape(2, 3)
