@@ -1,5 +1,9 @@
 # Changelog
 
+The newest entry below is 0.15.1; recent release notes are on the
+[GitHub Releases page](https://github.com/pydata/sparse/releases). For
+changes from 0.15.1 to 0.15.5, see the
+[commit comparison between those tags](https://github.com/pydata/sparse/compare/0.15.1...0.15.5).
 
 0.15.1 / 2024-01-10
 -------------------
