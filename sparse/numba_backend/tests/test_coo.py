@@ -396,6 +396,23 @@ def test_reshape_function(format):
     assert_eq(s2, x.reshape(shape))
 
 
+@pytest.mark.parametrize("format", ["coo", "gcxs", "dok"])
+@pytest.mark.parametrize("shape", [(2, 3), (3, 2)])
+def test_reshape_copy_true(format, shape):
+    array = np.array([[0, 1, 0], [2, 0, 3]])
+    x = sparse.asarray(array, format=format)
+
+    reshaped = sparse.reshape(x, shape, copy=True)
+
+    assert type(reshaped) is type(x)
+    assert reshaped is not x
+    assert_eq(reshaped, array.reshape(shape))
+    if format == "dok":
+        assert reshaped.data is not x.data
+    else:
+        assert not np.shares_memory(reshaped.data, x.data)
+
+
 def test_reshape_upcast():
     a = sparse.random((10, 10, 10), density=0.5, format="coo", idx_dtype=np.uint8)
     assert a.reshape(1000).coords.dtype == np.uint16
