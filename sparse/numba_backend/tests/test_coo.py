@@ -2540,6 +2540,13 @@ def test_repeat_invalid_input():
         sparse.repeat(COO.from_numpy(a), repeats=[2, 2, 2])
 
 
+def test_repeat_rejects_out_of_bounds_negative_axis():
+    array = COO.from_numpy(np.array([[0, 2], [0, 4]]))
+
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.repeat(array, repeats=2, axis=-3)
+
+
 @pytest.mark.parametrize("ndim", range(1, 5))
 @pytest.mark.parametrize("repeats", [1, 2, 3])
 def test_repeat(ndim, repeats):
