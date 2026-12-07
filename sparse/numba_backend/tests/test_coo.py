@@ -2580,6 +2580,10 @@ def test_tile_invalid_input():
         (np.array([1, 2, 3]), (3,)),
         (np.array([4, 5, 6, 7]), 3),
         (np.array(1), 3),
+        (np.array(1), ()),
+        (np.array(1), (2, 3)),
+        (np.array(1), (2, 0)),
+        (np.array([[1, 2], [3, 4]]), np.int64(2)),
         (np.array([[1, 2], [3, 4]]), (2, 2)),
         (np.array([[[1], [2]], [[3], [4]]]), (2, 1, 2)),
         (np.random.default_rng(0).integers(0, 10, (2, 1, 3)), (2, 2, 2)),
@@ -2591,7 +2595,7 @@ def test_tile(arr, reps):
     expected = np.tile(arr, reps)
     result = sparse.tile(sparse_arr, reps).todense()
 
-    np.testing.assert_array_equal(result, expected, err_msg=f"Mismatch for shape={arr.shape}, reps={reps}")
+    np.testing.assert_array_equal(result, expected, strict=True, err_msg=f"Mismatch for shape={arr.shape}, reps={reps}")
 
 
 @pytest.mark.parametrize("ndim", range(1, 5))
