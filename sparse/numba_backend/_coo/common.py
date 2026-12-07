@@ -11,6 +11,7 @@ import numpy as np
 from .._sparse_array import SparseArray
 from .._utils import (
     can_store,
+    check_concatenate_shapes,
     check_consistent_fill_value,
     check_zero_fill_value,
     is_unsigned_dtype,
@@ -148,7 +149,7 @@ def concatenate(arrays, axis=0):
     Raises
     ------
     ValueError
-        If all elements of `arrays` don't have the same fill-value.
+        If the arrays have different fill values or incompatible shapes.
 
     See Also
     --------
@@ -164,7 +165,7 @@ def concatenate(arrays, axis=0):
 
     arrays = [x if isinstance(x, COO) else COO(x) for x in arrays]
     axis = normalize_axis(axis, arrays[0].ndim)
-    assert all(x.shape[ax] == arrays[0].shape[ax] for x in arrays for ax in set(range(arrays[0].ndim)) - {axis})
+    check_concatenate_shapes(arrays, axis)
     nnz = 0
     dim = sum(x.shape[axis] for x in arrays)
     shape = list(arrays[0].shape)
