@@ -211,7 +211,7 @@ def stack(arrays, axis=0):
     Raises
     ------
     ValueError
-        If all elements of `arrays` don't have the same fill-value.
+        If the input arrays have different shapes or fill values.
 
     See Also
     --------
@@ -221,7 +221,8 @@ def stack(arrays, axis=0):
 
     check_consistent_fill_value(arrays)
 
-    assert len({x.shape for x in arrays}) == 1
+    if len({x.shape for x in arrays}) != 1:
+        raise ValueError("all input arrays must have the same shape")
     arrays = [x if isinstance(x, COO) else COO(x) for x in arrays]
     axis = normalize_axis(axis, arrays[0].ndim + 1)
     data = np.concatenate([x.data for x in arrays])

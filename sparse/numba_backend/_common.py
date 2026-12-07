@@ -1510,7 +1510,7 @@ def stack(arrays, axis=0, compressed_axes=None):
     Raises
     ------
     ValueError
-        If all elements of `arrays` don't have the same fill-value.
+        If the input arrays have different shapes or fill values.
 
     See Also
     --------
