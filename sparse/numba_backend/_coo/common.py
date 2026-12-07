@@ -1144,10 +1144,12 @@ def expand_dims(x, axis: int | tuple[int, ...] = 0):
 
     x = _validate_coo_input(x)
 
-    if isinstance(axis, int):
+    if isinstance(axis, int | np.integer):
         axis = (axis,)
 
     axis = normalize_axis(axis, x.ndim + len(axis))
+    if len(set(axis)) != len(axis):
+        raise ValueError("repeated axis")
 
     iter_curr_coords = iter(x.coords)
     iter_curr_shape = iter(x.shape)

@@ -2290,7 +2290,7 @@ class TestUnique:
             func(self.arr)
 
 
-@pytest.mark.parametrize("axis", [-1, 0, 1, 2, 3])
+@pytest.mark.parametrize("axis", [-1, 0, 1, 2, 3, np.int64(-1), (0, -1), ()])
 def test_expand_dims(axis):
     arr = np.arange(24).reshape((2, 3, 4))
     s_arr = sparse.COO.from_numpy(arr)
@@ -2299,6 +2299,14 @@ def test_expand_dims(axis):
     expected = np.expand_dims(arr, axis=axis)
 
     np.testing.assert_equal(result.todense(), expected)
+
+
+@pytest.mark.parametrize("axis", [(0, 0), (0, -5)])
+def test_expand_dims_repeated_axis(axis):
+    x = sparse.COO.from_numpy(np.arange(24).reshape((2, 3, 4)))
+
+    with pytest.raises(ValueError, match="repeated axis"):
+        sparse.expand_dims(x, axis)
 
 
 @pytest.mark.parametrize(
