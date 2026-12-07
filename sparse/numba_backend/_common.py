@@ -1549,7 +1549,7 @@ def concatenate(arrays, axis=0, compressed_axes=None):
     Raises
     ------
     ValueError
-        If all elements of `arrays` don't have the same fill-value.
+        If the arrays have different fill values or incompatible shapes.
 
     See Also
     --------
