@@ -73,6 +73,19 @@ def test_scalar_coo_roundtrip(convert, value, fill_value):
     assert result.nnz == original.nnz
 
 
+@pytest.mark.parametrize("broadcast_to", [sparse.broadcast_to, np.broadcast_to])
+@pytest.mark.parametrize("shape", [(1, 3), (3, 3), (2, 3, 3)])
+def test_dok_broadcast_to(broadcast_to, shape):
+    x = DOK((1, 3), dtype=np.int16, fill_value=4)
+    x[0, 1] = -2
+
+    result = broadcast_to(x, shape)
+
+    assert isinstance(result, DOK)
+    assert result.fill_value == x.fill_value
+    assert_eq(result, np.broadcast_to(x.todense(), shape))
+
+
 def test_convert_to_numpy():
     s = sparse.random((2, 3, 4), 0.5, format="dok")
     x = s.todense()
