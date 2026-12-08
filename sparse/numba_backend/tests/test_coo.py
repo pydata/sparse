@@ -345,6 +345,18 @@ def test_moveaxis_error(source, destination):
         sparse.moveaxis(x, source, destination)
 
 
+@pytest.mark.parametrize("moveaxis", [sparse.moveaxis, np.moveaxis])
+@pytest.mark.parametrize(
+    "source, destination, argument",
+    [((0, 1), (0, 0), "destination"), ((0, 1), (-1, 2), "destination"), ((0, -3), (0, 1), "source")],
+)
+def test_moveaxis_repeated_axes(moveaxis, source, destination, argument):
+    x = sparse.asarray(np.arange(24).reshape(2, 3, 4))
+
+    with pytest.raises(ValueError, match=f"repeated axis in `{argument}`"):
+        moveaxis(x, source, destination)
+
+
 @pytest.mark.parametrize(
     "a,b",
     [
