@@ -2048,6 +2048,14 @@ def test_pad_invalid(pad_width, constant_values, fill_value=0):
         np.pad(y, pad_width, constant_values=constant_values)
 
 
+@pytest.mark.parametrize("pad_width", [-1, (-1, 1), (1, -1)])
+def test_pad_rejects_negative_widths(pad_width):
+    array = COO.from_numpy(np.array([0, 7, 0]))
+
+    with pytest.raises(ValueError, match="pad_width.*negative"):
+        np.pad(array, pad_width)
+
+
 @pytest.mark.parametrize("val", [0, 5])
 def test_scalar_from_numpy(val):
     x = np.int64(val)
