@@ -2547,6 +2547,17 @@ def test_repeat_rejects_out_of_bounds_negative_axis():
         sparse.repeat(array, repeats=2, axis=-3)
 
 
+@pytest.mark.parametrize("repeats", [np.int64(2), np.uint8(0), np.array(3, dtype=np.int16)])
+@pytest.mark.parametrize("axis", [None, -1])
+def test_repeat_integer_scalar(repeats, axis):
+    dense = np.array([[0, 2], [0, 4]])
+    array = COO.from_numpy(dense)
+
+    result = sparse.repeat(array, repeats=repeats, axis=axis)
+
+    np.testing.assert_array_equal(result.todense(), np.repeat(dense, repeats, axis=axis))
+
+
 @pytest.mark.parametrize("ndim", range(1, 5))
 @pytest.mark.parametrize("repeats", [1, 2, 3])
 def test_repeat(ndim, repeats):
