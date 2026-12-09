@@ -763,7 +763,8 @@ class SparseArray:
 
         num = self.sum(axis=axis, keepdims=keepdims, dtype=inter_dtype)
 
-        out = np.true_divide(num, den, casting="unsafe")
+        # A weak Python scalar can round the count to float16 before division.
+        out = np.true_divide(num, np.asarray(den), casting="unsafe")
         return out.astype(dtype) if out.dtype != dtype else out
 
     def var(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False):
