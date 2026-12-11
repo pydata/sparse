@@ -961,7 +961,7 @@ class CSR(_Compressed2d):
     def __init__(self, arg, shape=None, compressed_axes=class_compressed_axes, prune=False, fill_value=0):
         if compressed_axes != self.class_compressed_axes:
             raise ValueError(f"CSR only accepts rows as compressed axis but got: {compressed_axes}")
-        super().__init__(arg, shape=shape, compressed_axes=compressed_axes, fill_value=fill_value)
+        super().__init__(arg, shape=shape, compressed_axes=compressed_axes, prune=prune, fill_value=fill_value)
 
     @classmethod
     def from_scipy_sparse(cls, x, /, *, fill_value=None):
@@ -997,7 +997,7 @@ class CSC(_Compressed2d):
     def __init__(self, arg, shape=None, compressed_axes=class_compressed_axes, prune=False, fill_value=0):
         if compressed_axes != self.class_compressed_axes:
             raise ValueError(f"CSC only accepts columns as compressed axis but got: {compressed_axes}")
-        super().__init__(arg, shape=shape, compressed_axes=compressed_axes, fill_value=fill_value)
+        super().__init__(arg, shape=shape, compressed_axes=compressed_axes, prune=prune, fill_value=fill_value)
 
     @classmethod
     def from_scipy_sparse(cls, x, /, *, fill_value=None):
