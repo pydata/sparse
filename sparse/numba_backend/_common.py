@@ -1433,6 +1433,11 @@ def einsum(*operands, **kwargs):
     if len(operands) == 1:
         return _einsum_single(lhs, rhs, operands[0])
 
+    # reduce each operand in the common dtype, otherwise a reduction done
+    # before the multiplication can overflow the narrower operand dtype
+    common_dtype = np.result_type(*operands)
+    operands = [o if o.dtype == common_dtype else o.astype(common_dtype) for o in operands]
+
     # if multiple arrays: align, broadcast multiply and then use single einsum
     # for example:
     #     "aab,cbd->dac"

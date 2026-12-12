@@ -223,3 +223,19 @@ def test_einsum_full_contraction_dtype_kwarg():
     result = sparse.einsum("ij,ij->", x, x, dtype=np.int32)
 
     assert result.dtype == np.int32
+
+
+@pytest.mark.parametrize("subscripts", ["i,j->", "ik,jk->k"])
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+def test_einsum_mixed_dtype_reduction(subscripts, format):
+    # the int8 operand is reduced before the operands are multiplied
+    x = np.full((2, 2), 110, dtype=np.int8)
+    y = np.array([[1, 2], [3, 4]], dtype=np.int16)
+    if subscripts == "i,j->":
+        x, y = x[0], y[0]
+
+    sparse_out = sparse.einsum(subscripts, sparse.asarray(x, format=format), sparse.asarray(y, format=format))
+    numpy_out = np.einsum(subscripts, x, y)
+
+    assert sparse_out.dtype == numpy_out.dtype
+    np.testing.assert_array_equal(sparse_out.todense(), numpy_out)
