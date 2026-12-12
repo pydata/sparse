@@ -1557,6 +1557,9 @@ def _arg_minmax_common(
         raise ValueError(f"`axis={axis}` is out of bounds for array of dimension {x.ndim}.")
     if x.ndim == 0:
         raise ValueError("Input array must be at least 1-D, but it's 0-D.")
+    reduce_size = x.size if axis is None else x.shape[axis]
+    if reduce_size == 0:
+        raise ValueError(f"attempt to get arg{mode} of an empty sequence")
     axis = normalize_axis(axis, x.ndim)
 
     # If `axis` is None then we need to flatten the input array and memorize
