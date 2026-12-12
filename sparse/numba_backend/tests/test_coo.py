@@ -2160,6 +2160,30 @@ def test_argmax_argmin_nan(fill_value, axis, mode):
     np.testing.assert_equal(result, expected)
 
 
+@pytest.mark.parametrize(
+    ("shape", "axis"),
+    [((0,), None), ((0,), 0), ((0, 3), None), ((0, 3), 0), ((3, 0), -1), ((0, 0), 0)],
+)
+@pytest.mark.parametrize("func", [sparse.argmax, sparse.argmin])
+def test_argmax_argmin_empty_reduction_axis(shape, axis, func):
+    s = sparse.COO.from_numpy(np.empty(shape))
+
+    with pytest.raises(ValueError, match=f"attempt to get {func.__name__} of an empty sequence"):
+        func(s, axis=axis)
+
+
+@pytest.mark.parametrize(("shape", "axis"), [((0, 3), 1), ((3, 0), 0), ((2, 0, 4), 2)])
+@pytest.mark.parametrize("keepdims", [True, False])
+@pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
+def test_argmax_argmin_empty_non_reduction_axis(shape, axis, keepdims, mode):
+    sparse_func, np_func = mode
+    a = np.empty(shape)
+    s = sparse.COO.from_numpy(a)
+
+    result = sparse_func(s, axis=axis, keepdims=keepdims).todense()
+    np.testing.assert_array_equal(result, np_func(a, axis=axis, keepdims=keepdims))
+
+
 @pytest.mark.parametrize("func", [sparse.argmax, sparse.argmin])
 def test_argmax_argmin_constraint(func):
     s = sparse.COO.from_numpy(np.full((2, 2), 2), fill_value=2)
