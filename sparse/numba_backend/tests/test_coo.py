@@ -2700,6 +2700,15 @@ def test_diff_negative_order(format, n):
         sparse.diff(x, n=n)
 
 
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("axis", [-3, 2])
+def test_diff_invalid_axis(format, axis):
+    x = COO.from_numpy(np.array([[0, 1, 3], [2, 0, 0]])).asformat(format)
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.diff(x, axis=axis)
+    assert sparse.diff(x, axis=axis, n=0) is x
+
+
 def test_diff_invalid_type():
     a = np.arange(6).reshape(2, 3)
     with pytest.raises(TypeError, match="must be a SparseArray"):

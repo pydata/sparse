@@ -3263,6 +3263,7 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
         Default: 1.
     axis : int
         The axis along which the difference is taken. Default: -1.
+        For positive orders, the axis must be in the range ``[-x.ndim, x.ndim)``.
 
     Returns
     -------
@@ -3277,8 +3278,7 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
     if n < 0:
         raise ValueError(f"order must be non-negative but got {n}")
 
-    if axis < 0:
-        axis = x.ndim + axis
+    axis = normalize_axis(axis, x.ndim)
     if prepend is not None:
         x = concatenate([prepend, x], axis=axis)
     if append is not None:
