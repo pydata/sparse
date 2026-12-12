@@ -955,6 +955,11 @@ def diagonalize(a, axis=0):
     out: COO
         The result of the operation.
 
+    Raises
+    ------
+    ValueError
+        If the array has a nonzero fill value.
+
     See Also
     --------
     [`numpy.diag`][] : NumPy equivalent for 1D array
@@ -962,6 +967,7 @@ def diagonalize(a, axis=0):
     from .core import COO, as_coo
 
     a = as_coo(a)
+    check_zero_fill_value(a)
 
     diag_shape = a.shape + (a.shape[axis],)
     diag_coords = np.vstack([a.coords, a.coords[axis]])
