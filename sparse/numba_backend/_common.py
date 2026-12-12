@@ -1358,7 +1358,7 @@ def _einsum_single(lhs, rhs, operand):
     if lhs == rhs:
         if not rhs:
             # full contraction — return 0-D array per the Array API standard
-            return operand.sum()
+            return operand.sum(dtype=operand.dtype)
         return operand
 
     if not isinstance(operand, SparseArray):
@@ -1404,7 +1404,7 @@ def _einsum_single(lhs, rhs, operand):
 
     if not rhs:
         # full contraction — return 0-D COO array per the Array API standard
-        data = np.asarray(new_data.sum())
+        data = np.asarray(new_data.sum(dtype=new_data.dtype))
         return COO.from_numpy(data)
 
     return to_output_format(COO(new_coords, new_data, shape=new_shape, has_duplicates=True))
@@ -1444,6 +1444,11 @@ def einsum(*operands, **kwargs):
 
     if len(operands) == 1:
         return _einsum_single(lhs, rhs, operands[0])
+
+    # reduce each operand in the common dtype, otherwise a reduction done
+    # before the multiplication can overflow the narrower operand dtype
+    common_dtype = np.result_type(*operands)
+    operands = [o if o.dtype == common_dtype else o.astype(common_dtype) for o in operands]
 
     # if multiple arrays: align, broadcast multiply and then use single einsum
     # for example:
