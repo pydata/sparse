@@ -1520,19 +1520,14 @@ def _compute_minmax_args(
             best_arg = np.argmax(masked_data) if max_mode_flag else np.argmin(masked_data)
             result_data.append(masked_reduce_coords[best_arg])
         else:
-            # best value is a fill value, find the first occurrence of it
-            current_coord = np.array(-1, dtype=coords.dtype)
-            found = False
-            for idx, new_coord in enumerate(np.nditer(np.sort(masked_reduce_coords))):
-                # there is at least one fill value between consecutive non-fill values
-                if new_coord - current_coord > 1:
+            # COO coordinates are sorted along the reduction axis. A stored
+            # fill value can tie with, and precede, the first missing entry.
+            for idx in range(len(masked_data)):
+                if masked_reduce_coords[idx] != idx or masked_data[idx] == fill_value or np.isnan(masked_data[idx]):
                     result_data.append(idx)
-                    found = True
                     break
-                current_coord = new_coord
-            # get the first fill value after all non-fill values
-            if not found:
-                result_data.append(current_coord + 1)
+            else:
+                result_data.append(len(masked_data))
 
     return (result_indices, np.array(result_data, dtype=np.intp))
 
