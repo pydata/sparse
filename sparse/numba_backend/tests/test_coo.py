@@ -2090,6 +2090,14 @@ def test_argmax_argmin(arr, axis, keepdims, mode):
     np.testing.assert_equal(result, expected)
 
 
+@pytest.mark.parametrize("fill_value", [0, 5, np.nan])
+@pytest.mark.parametrize("func, reference, other", [(sparse.argmax, np.argmax, -1), (sparse.argmin, np.argmin, 6)])
+def test_argmax_argmin_stored_fill_value(fill_value, func, reference, other):
+    # The first fill value is stored in row 0, implicit in row 1.
+    x = COO([[0, 0, 1, 1], [0, 1, 0, 2]], [other, fill_value, other, fill_value], shape=(2, 3), fill_value=fill_value)
+    np.testing.assert_equal(func(x, axis=1).todense(), reference(x.todense(), axis=1))
+
+
 @pytest.mark.parametrize("axis", [None, 0, 1, 2])
 @pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
 def test_argmax_argmin_3D(axis, mode):
