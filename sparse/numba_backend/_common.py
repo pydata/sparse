@@ -245,8 +245,8 @@ def matmul(a, b):
     if check_class_nan(a) or check_class_nan(b):
         warnings.warn("Nan will not be propagated in matrix multiplication", RuntimeWarning, stacklevel=1)
 
-    # When b is 2-d, it is equivalent to dot
-    if b.ndim <= 2:
+    # A left vector has no row axis to move past the batch axes of b.
+    if a.ndim == 1 or b.ndim <= 2:
         return dot(a, b)
 
     # when a is 2-d, we need to transpose result after dot

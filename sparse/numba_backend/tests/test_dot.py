@@ -184,6 +184,7 @@ def gen_for_format(format):
         ((4, 5), (5,)),
         ((5,), (5,)),
         ((3, 4), (1, 2, 4, 3)),
+        ((5,), (2, 3, 5, 6)),
     ],
 )
 @pytest.mark.parametrize(
@@ -205,9 +206,10 @@ def test_matmul(a_shape, b_shape, a_format, b_format, a_kwargs, b_kwargs):
     a = sa.todense()
     b = sb.todense()
 
-    assert_eq(np.matmul(a, b), sparse.matmul(sa, sb))
-    assert_eq(sparse.matmul(sa, b), sparse.matmul(a, sb))
-    assert_eq(np.matmul(a, b), sparse.matmul(sa, sb))
+    expected = np.matmul(a, b)
+    assert_eq(expected, sparse.matmul(sa, sb))
+    assert_eq(expected, sparse.matmul(sa, b))
+    assert_eq(expected, sparse.matmul(a, sb))
 
     if a.ndim == 2 or b.ndim == 2:
         assert_eq(
