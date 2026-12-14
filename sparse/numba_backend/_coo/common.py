@@ -1195,12 +1195,14 @@ def flip(x, /, *, axis=None):
     x = _validate_coo_input(x)
 
     if axis is None:
-        axis = range(x.ndim)
-    if not isinstance(axis, Iterable):
-        axis = (axis,)
+        axes = range(x.ndim)
+    else:
+        axes = normalize_axis(tuple(axis) if isinstance(axis, Iterable) else (axis,), x.ndim)
+    if len(set(axes)) != len(axes):
+        raise ValueError("repeated axis")
 
     new_coords = x.coords.copy()
-    for ax in axis:
+    for ax in axes:
         new_coords[ax, :] = x.shape[ax] - 1 - x.coords[ax, :]
 
     from .core import COO
