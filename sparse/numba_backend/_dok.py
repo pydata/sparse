@@ -547,6 +547,13 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
 
     __repr__ = __str__
 
+    def nonzero(self):
+        """Return indices of nonzero elements in row-major order.
+
+        The array must have a zero fill value.
+        """
+        return self.to_coo().nonzero()
+
     def todense(self):
         """
         Convert this [`sparse.DOK`][] array into a Numpy array.
