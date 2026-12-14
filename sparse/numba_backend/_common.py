@@ -2044,7 +2044,7 @@ def pad(array, pad_width, mode="constant", **kwargs):
         If mode != 'constant' or there are unknown arguments.
 
     ValueError
-        If constant_values != self.fill_value
+        If constant_values differs from the fill value or pad_width is negative.
 
     See Also
     --------
@@ -2068,6 +2068,9 @@ def pad(array, pad_width, mode="constant", **kwargs):
     array = array.asformat("coo")
 
     pad_width = np.broadcast_to(pad_width, (len(array.shape), 2))
+    if np.any(pad_width < 0):
+        raise ValueError("`pad_width` must be non-negative.")
+
     new_coords = array.coords + pad_width[:, 0:1]
     new_shape = tuple([array.shape[i] + pad_width[i, 0] + pad_width[i, 1] for i in range(len(array.shape))])
     new_data = array.data
