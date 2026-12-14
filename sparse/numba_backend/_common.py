@@ -3158,8 +3158,10 @@ def repeat(a, repeats, axis: int | None = None):
     if not isinstance(a, SparseArray):
         raise TypeError("`a` must be a SparseArray.")
 
-    if not isinstance(repeats, int):
-        raise ValueError("`repeats` must be an integer, uneven repeats are not yet Implemented.")
+    try:
+        repeats = index(repeats)
+    except TypeError as e:
+        raise ValueError("`repeats` must be an integer, uneven repeats are not yet Implemented.") from e
     axes = list(range(a.ndim))
     new_shape = list(a.shape)
     axis_is_none = False
