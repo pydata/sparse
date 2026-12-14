@@ -658,6 +658,10 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
 
         return DOK.from_coo(self.to_coo().reshape(shape))
 
+    def broadcast_to(self, shape):
+        """Broadcast to the given shape and return a [`sparse.DOK`][] array."""
+        return DOK.from_coo(self.to_coo().broadcast_to(shape))
+
     def copy(self, deep=True):
         """Return a copy of the array.
 
