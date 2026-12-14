@@ -3253,6 +3253,8 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
     """
     Calculates the n-th discrete difference along the given axis.
 
+    For boolean arrays, differences indicate whether adjacent values differ.
+
     Parameters
     ----------
     x : SparseArray
@@ -3284,8 +3286,11 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
     if append is not None:
         x = concatenate([x, append], axis=axis)
     result = x
+    difference = np.not_equal if x.dtype == np.bool_ else np.subtract
+    next_index = (slice(None),) * axis + (slice(1, None),)
+    previous_index = (slice(None),) * axis + (slice(None, -1),)
     for _ in range(n):
-        result = result[(slice(None),) * axis + (slice(1, None),)] - result[(slice(None),) * axis + (slice(None, -1),)]
+        result = difference(result[next_index], result[previous_index])
     return result
 
 
