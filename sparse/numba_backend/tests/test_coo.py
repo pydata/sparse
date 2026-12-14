@@ -96,6 +96,34 @@ def test_reductions_float16(random_sparse, reduction, kwargs, axis):
     assert_eq(xx, yy, atol=1e-2)
 
 
+@pytest.mark.parametrize("reduction", ["var", "std"])
+@pytest.mark.parametrize("count", [2049, 70000])
+def test_var_std_float16_large_count(reduction, count):
+    # The element count must not be rounded to float16 before dividing:
+    # 2049 rounds to 2048 and 70000 overflows to inf, which used to make
+    # the variance (and so the std) come out as 0 for large counts.
+    x = np.zeros((2, count), dtype=np.int32)
+    x[:, 0] = [100, -50]
+    expected = getattr(x, reduction)(axis=1, dtype=np.float16)
+    actual = getattr(COO.from_numpy(x), reduction)(axis=1, dtype=np.float16)
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual.todense(), expected)
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+def test_sum_float16_fill_value(format):
+    # NumPy casts each element to float16 before summing, so a fill value
+    # of 2049 contributes as 2048. Scaling the uncast fill value by the
+    # number of fill entries gave -2039 instead of -2048 here.
+    x = np.full(10, 2049, dtype=np.int64)
+    x[0] = -20480
+    s = COO(coords=[[0]], data=np.array([-20480]), shape=(10,), fill_value=2049).asformat(format)
+    expected = x.sum(dtype=np.float16)
+    actual = s.sum(dtype=np.float16)
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual.todense(), expected)
+
+
 @pytest.mark.parametrize("reduction,kwargs", [("any", {}), ("all", {})])
 @pytest.mark.parametrize("axis", [None, 0, 1, 2, (0, 2), -3, (1, -1)])
 @pytest.mark.parametrize("keepdims", [True, False])

@@ -444,10 +444,16 @@ class SparseArray:
                 result_fill_value = method.reduce(np.empty(0, dtype=self.dtype), **kwargs)
         else:
             n_fill = n_cols - counts
+            # NumPy casts each element to the reduction dtype before reducing,
+            # so the fill value has to be cast before it is scaled by the
+            # number of fill entries: with dtype=float16 a fill value of 2049
+            # contributes as 2048, not 2049. The count itself must not be
+            # cast, or a count of 70000 would become inf in float16.
+            fill_value = np.asarray(self.fill_value).astype(data.dtype, copy=False)
             with np.errstate(invalid="ignore"):
                 # Suppresses spurious "invalid value" warnings from e.g. `nan * 0`
                 # below, for entries the following `np.where` discards anyway.
-                contribution = reduce_super_ufunc(self.fill_value, n_fill)
+                contribution = reduce_super_ufunc(fill_value, n_fill)
             if method.identity is not None:
                 # Positions with no fill-value contribution (n_fill == 0) must reduce
                 # to the ufunc's identity, not `reduce_super_ufunc(fill_value, 0)`:
@@ -455,7 +461,7 @@ class SparseArray:
                 # contribution of "no missing/fill elements" to a sum.
                 contribution = np.where(n_fill == 0, method.identity, contribution)
             data = method(data, contribution).astype(data.dtype)
-            result_fill_value = reduce_super_ufunc(self.fill_value, n_cols)
+            result_fill_value = reduce_super_ufunc(fill_value, np.asarray(n_cols)).astype(data.dtype, copy=False)
 
         out = self._reduce_return(data, arr_attrs, result_fill_value)
 
@@ -841,7 +847,13 @@ class SparseArray:
             dtype = np.dtype("f8")
 
         arrmean = self.sum(axis, dtype=dtype, keepdims=True)[...]
-        np.divide(arrmean, rcount, out=arrmean)
+        # Divide out of place and cast back, rather than dividing in place:
+        # an in-place divide forces the count into the array's dtype first,
+        # so with dtype=float16 a count of 70000 becomes inf and the mean
+        # collapses to 0. NumPy divides in a wider type and only casts the
+        # quotient back. Keeping the count as an array operand also stops
+        # it being rounded as a weak Python scalar.
+        arrmean = np.true_divide(arrmean, np.asarray(rcount), casting="unsafe").astype(arrmean.dtype, copy=False)
         x = self - arrmean
         if issubclass(self.dtype.type, np.complexfloating):
             x = x.real * x.real + x.imag * x.imag
@@ -854,8 +866,8 @@ class SparseArray:
         rcount = max([rcount - ddof, 0])
 
         ret = ret[...]
-        np.divide(ret, rcount, out=ret, casting="unsafe")
-        return ret
+        # Same in-place divide problem as for the mean above.
+        return np.true_divide(ret, np.asarray(rcount), casting="unsafe").astype(ret.dtype, copy=False)
 
     def std(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False):
         """
