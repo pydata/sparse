@@ -881,3 +881,28 @@ def test_elemwise_union_prunes_cancelled_final_block():
     assert result.nnz == size - 1
     np.testing.assert_array_equal(result.coords, np.arange(size - 1)[None, :])
     np.testing.assert_array_equal(result.data, np.r_[3, np.ones(size - 2, dtype=np.int64)])
+
+
+@pytest.mark.parametrize("shape", [(0, 3), (3, 0), (2, 0, 3)])
+@pytest.mark.parametrize("format", ["coo", "dok", "gcxs"])
+def test_elemwise_empty_preserves_format(format, shape):
+    x = sparse.zeros(shape, format=format)
+    for result in (x + 1, x * 2, -x, np.sin(x), x + x):
+        assert type(result) is type(x)
+        assert result.shape == shape
+        if format == "gcxs":
+            assert result.compressed_axes == x.compressed_axes
+
+
+def test_ufunc_out_empty_gcxs():
+    x = sparse.zeros((0, 3), format="gcxs")
+    np.divide(x, 3, out=x)
+    assert isinstance(x, GCXS)
+    assert x.compressed_axes == (0,)
+
+
+@pytest.mark.parametrize("func", [np.var, np.std])
+@pytest.mark.parametrize("shape, axis", [((0, 3), 1), ((3, 0), 0), ((2, 0, 3), 2)])
+def test_var_std_empty_gcxs(func, shape, axis):
+    x = sparse.zeros(shape, format="gcxs")
+    assert_eq(func(x, axis=axis), func(np.zeros(shape), axis=axis))
