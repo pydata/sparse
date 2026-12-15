@@ -187,13 +187,23 @@ a sum:
 x.reduce(np.add, axis=1)
 ```
 
-!!! note
+For ufuncs using the generic reduction path, an incomplete group is combined
+with its fill value once. This can affect the result if repeated fill values
+matter to the ufunc.
 
-    This library currently performs reductions by grouping together all
-    coordinates along the supplied axes and reducing those. Then, if the
-    number in a group is deficient, it reduces an extra time with zero.
-    As a result, if reductions can change by adding multiple zeros to
-    it, this method won't be accurate. However, it works in most cases.
+For `prod`, each implicit entry contributes one factor of the array's fill
+value. If a slice contains `k` implicit entries, its product includes a factor
+of `fill_value**k`.
+
+For example, the first row below has one stored value and two implicit entries,
+giving `3 * 2**2 = 12`. The second row is entirely implicit, giving `2**3 = 8`.
+
+```pycon
+>>> import sparse
+>>> a = sparse.COO([[0], [0]], [3], shape=(2, 3), fill_value=2)
+>>> a.prod(axis=1).todense()
+array([12,  8])
+```
 
 **Partial List of Supported Reductions**
 
