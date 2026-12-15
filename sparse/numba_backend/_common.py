@@ -92,6 +92,44 @@ def check_class_nan(test):
     return nan_check(test)
 
 
+def _astype_for_dot(x, dtype):
+    from ._compressed import GCXS
+
+    if x.dtype == dtype:
+        return x
+    if not isinstance(x, (COO, GCXS)):
+        return x.astype(dtype)
+
+    # Cast only the values so an empty compressed array keeps its format and axes.
+    result = x.copy(deep=False)
+    result.data = x.data.astype(dtype)
+    result.fill_value = dtype.type(x.fill_value)
+    if dtype == np.float16:
+        # Rounding the product back to float16 can create stored zeros.
+        result._prune()
+    return result
+
+
+def _promote_float16(func):
+    @wraps(func)
+    def wrapped(a, b, *args, **kwargs):
+        dt_a = getattr(a, "dtype", None)
+        dt_b = getattr(b, "dtype", None)
+        if not isinstance(dt_a, np.dtype) or not isinstance(dt_b, np.dtype) or np.float16 not in (dt_a.type, dt_b.type):
+            return func(a, b, *args, **kwargs)
+
+        # Numba's CPU kernels cannot use float16 arrays. As in NumPy dot,
+        # accumulate at least in float32 and round only the completed product.
+        dtype = np.result_type(dt_a, dt_b)
+        if dt_a.type is np.float16:
+            a = _astype_for_dot(a, np.dtype(np.float32))
+        if dt_b.type is np.float16:
+            b = _astype_for_dot(b, np.dtype(np.float32))
+        return _astype_for_dot(func(a, b, *args, **kwargs), dtype)
+
+    return wrapped
+
+
 def tensordot(a, b, axes=2, *, return_type=None):
     """
     Perform the equivalent of [`numpy.tensordot`][].
@@ -215,6 +253,7 @@ def tensordot(a, b, axes=2, *, return_type=None):
     return res.reshape(olda + oldb)
 
 
+@_promote_float16
 def matmul(a, b):
     """Perform the equivalent of [`numpy.matmul`][] on two arrays.
 
@@ -293,6 +332,7 @@ def matmul(a, b):
     return _matmul_recurser(a, b)
 
 
+@_promote_float16
 def dot(a, b):
     """
     Perform the equivalent of [`numpy.dot`][] on two arrays.
@@ -337,6 +377,7 @@ def dot(a, b):
     return tensordot(a, b, axes=(a_axis, b_axis))
 
 
+@_promote_float16
 def _dot(a, b, return_type=None):
     from ._compressed import GCXS
     from ._coo import COO
