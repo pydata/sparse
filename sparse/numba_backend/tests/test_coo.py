@@ -2241,7 +2241,10 @@ class TestSqueeze:
             (eye_arr, None),
             (eye_arr, 0),
             (eye_arr, 2),
+            (eye_arr, np.int64(-2)),
             (eye_arr, (0, 2)),
+            (eye_arr, (0, -2)),
+            (eye_arr, ()),
             (np.zeros((5,)), None),
         ],
     )
@@ -2256,6 +2259,12 @@ class TestSqueeze:
 
         np.testing.assert_equal(result_1, result_2)
         np.testing.assert_equal(result_1, expected)
+
+    @pytest.mark.parametrize("axis", [(0, 0), (0, -4)])
+    def test_squeeze_repeated_axis(self, axis):
+        s_arr = sparse.COO.from_numpy(self.eye_arr)
+        with pytest.raises(ValueError, match="repeated axis"):
+            sparse.squeeze(s_arr, axis=axis)
 
     def test_squeeze_validation(self):
         s_arr = sparse.COO.from_numpy(np.eye(3))
