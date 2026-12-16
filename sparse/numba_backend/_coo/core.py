@@ -6,6 +6,7 @@ import warnings
 from collections import defaultdict, deque
 from collections.abc import Iterable, Iterator, Sized
 from functools import reduce
+from numbers import Integral
 
 import numba
 
@@ -1199,7 +1200,7 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
         Parameters
         ----------
         axis : Union[None, int, Tuple[int, ...]]
-            The axis (or axes) to squeeze. If a specified axis has a size greater than one,
+            The axis (or axes) to squeeze. If an axis is repeated or its size is not one,
             a `ValueError` is raised. ``axis=None`` removes all singleton dimensions.
             Default: ``None``.
         Returns
@@ -1218,7 +1219,7 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
 
         if axis is None:
             axis = squeezable_dims
-        if isinstance(axis, int):
+        if isinstance(axis, Integral):
             axis = (axis,)
         elif isinstance(axis, Iterable):
             axis = tuple(axis)
@@ -1226,6 +1227,9 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
             raise ValueError(f"Invalid axis parameter: `{axis}`.")
 
         axis = normalize_axis(axis, self.ndim)
+
+        if len(set(axis)) != len(axis):
+            raise ValueError("repeated axis in squeeze")
 
         for d in axis:
             if d not in squeezable_dims:
