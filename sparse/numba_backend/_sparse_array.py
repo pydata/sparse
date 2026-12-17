@@ -443,6 +443,9 @@ class SparseArray:
                 # Reducing over an empty axis gives the identity, e.g. ``True`` for ``all``.
                 result_fill_value = method.reduce(np.empty(0, dtype=self.dtype), **kwargs)
         else:
+            if data.dtype == np.uint64:
+                # Signed counts would promote uint64 to float64. Both counts are nonnegative.
+                reduce_super_ufunc = partial(reduce_super_ufunc, dtype=data.dtype, casting="unsafe")
             n_fill = n_cols - counts
             with np.errstate(invalid="ignore"):
                 # Suppresses spurious "invalid value" warnings from e.g. `nan * 0`
