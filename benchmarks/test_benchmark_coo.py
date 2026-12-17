@@ -17,6 +17,15 @@ def format_param(request):
     return request.param
 
 
+def test_row_variance(benchmark, format_param):
+    x = sparse.eye(512, format=format_param)
+    x.var(axis=1)  # Numba compilation
+
+    @benchmark
+    def bench():
+        x.var(axis=1)
+
+
 @pytest.fixture
 def matmul_args(sides, format_param, rng, max_size):
     m, n, p = sides

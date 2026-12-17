@@ -835,6 +835,8 @@ class SparseArray:
         # Make this warning show up on top.
         if ddof >= rcount:
             warnings.warn("Degrees of freedom <= 0 for slice", RuntimeWarning, stacklevel=1)
+        elif 0 < len(axis) < self.ndim and self.fill_value == 0 and dtype is None and out is None:
+            return self._var_zero_fill(axis, ddof, keepdims)
 
         # Cast bool, unsigned int, and int to float64 by default
         if dtype is None and issubclass(self.dtype.type, np.integer | np.bool_):
@@ -856,6 +858,28 @@ class SparseArray:
         ret = ret[...]
         np.divide(ret, rcount, out=ret, casting="unsafe")
         return ret
+
+    def _var_zero_fill(self, axis, ddof, keepdims):
+        """Compute partial variances without broadcasting the means over implicit zeros."""
+        dtype = np.float64 if self.dtype.kind in "biu" else None
+        means, counts, _, size, attrs = self._reduce_calc(np.add, axis, keepdims, dtype=dtype)
+        np.divide(means, np.asarray(size), out=means)
+
+        # COO and GCXS both group stored entries by output slice. Center only
+        # those entries, then add the identical contribution of each missing zero.
+        grouped = attrs[0]
+        counts = counts.astype(np.intp, copy=False)
+        deviations = grouped.data - np.repeat(means, counts)
+        starts = np.cumsum(counts) - counts
+        sums = np.add.reduceat(np.square(np.abs(deviations)), starts)
+        partial = counts < size
+        sums[partial] += (size - counts[partial]) * np.square(np.abs(means[partial]))
+        np.divide(sums, np.asarray(size - ddof), out=sums)
+
+        result = self._reduce_return(sums, attrs, _zero_of_dtype(sums.dtype))
+        if keepdims:
+            result = result.reshape(tuple(1 if i in axis else n for i, n in enumerate(self.shape)))
+        return result
 
     def std(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False):
         """
