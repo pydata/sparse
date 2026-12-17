@@ -125,6 +125,30 @@ def test_coo_dense_matmul_accumulation_order(dtype):
     assert_eq(a @ b, np.zeros((2, 8), dtype=dtype))
 
 
+@pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint64, np.float32, np.complex128])
+def test_gcxs_dense_matvec(dtype):
+    a = np.array([[0, 2, 0, 3], [0, 0, 0, 0], [4, 0, 50, 0]], dtype=dtype)
+    x = np.arange(8).astype(dtype)[::-2]
+    if dtype == np.uint64:
+        a[2, 0] = 2**63 + 1
+    if np.issubdtype(dtype, np.complexfloating):
+        x *= 1 + 2j
+    x.setflags(write=False)
+    sa = GCXS.from_numpy(a, compressed_axes=(0,))
+
+    assert_eq(sa @ x, a @ x)
+    assert_eq(sa @ x[:, None], a @ x[:, None])
+    assert_eq(x @ sa.T, x @ a.T)
+
+
+def test_gcxs_dense_matvec_accumulation_order():
+    # A wider accumulator or regrouping the large terms would give 1.
+    large = 2 ** (np.finfo(np.float32).nmant + 2)
+    a = GCXS.from_numpy(np.array([[large, 1, -large]], dtype=np.float32), compressed_axes=(0,))
+
+    assert_eq(a @ np.ones(3, dtype=np.float32), np.zeros(1, dtype=np.float32))
+
+
 @pytest.mark.parametrize("a_shape, b_shape", [((0, 3), (3, 0)), ((2, 3), (3, 0))])
 @pytest.mark.parametrize("compressed_axes", [(0,), (1,)])
 def test_matmul_GCXS_no_output_columns(a_shape, b_shape, compressed_axes):
