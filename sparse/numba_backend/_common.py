@@ -743,6 +743,16 @@ def _dot_csr_ndarray_type(dt1, dt2):
             The shape of the output array.
         """
         b = np.ascontiguousarray(b)  # ensure memory aligned
+        if out_shape[1] == 1:
+            # Accumulate in the result dtype, in storage order, and write each row once.
+            out = np.empty(out_shape, dtype=dtr)
+            for i in range(out_shape[0]):
+                data_curr = 0
+                for k in range(a_indptr[i], a_indptr[i + 1]):
+                    data_curr += a_data[k] * b[a_indices[k], 0]
+                out[i, 0] = data_curr
+            return out
+
         out = np.zeros(out_shape, dtype=dtr)
         for i in range(out_shape[0]):
             val = out[i]
