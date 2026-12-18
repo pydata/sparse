@@ -3264,6 +3264,10 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
     axis : int
         The axis along which the difference is taken. Default: -1.
         For positive orders, the axis must be in the range ``[-x.ndim, x.ndim)``.
+    prepend, append : scalar or SparseArray, optional
+        Values added before or after `x` along `axis`. Scalars are broadcast
+        across a single slice. Sparse arrays must share the fill value of `x`
+        and match its shape on the other axes.
 
     Returns
     -------
@@ -3279,10 +3283,27 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
         raise ValueError(f"order must be non-negative but got {n}")
 
     axis = normalize_axis(axis, x.ndim)
-    if prepend is not None:
-        x = concatenate([prepend, x], axis=axis)
-    if append is not None:
-        x = concatenate([x, append], axis=axis)
+    if prepend is not None or append is not None:
+        from ._compressed import GCXS
+
+        arrays = [
+            np.asarray(value) if not isinstance(value, SparseArray) else value
+            for value in (prepend, x, append)
+            if value is not None
+        ]
+        dtype = np.result_type(*(value.dtype for value in arrays))
+        edge_shape = x.shape[:axis] + (1,) + x.shape[axis + 1 :]
+        for i, value in enumerate(arrays):
+            if value.ndim != 0:
+                continue
+            if isinstance(value, SparseArray):
+                value = value.todense()
+            scalar = value.astype(dtype, copy=False)
+            edge = COO.from_numpy(scalar, fill_value=x.fill_value).broadcast_to(edge_shape)
+            if isinstance(x, GCXS):
+                edge = edge.asformat("gcxs", compressed_axes=x.compressed_axes)
+            arrays[i] = edge
+        x = concatenate(arrays, axis=axis)
     result = x
     for _ in range(n):
         result = result[(slice(None),) * axis + (slice(1, None),)] - result[(slice(None),) * axis + (slice(None, -1),)]

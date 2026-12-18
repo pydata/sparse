@@ -2716,6 +2716,28 @@ def test_diff_matches_numpy(ndim, shape_range, n, use_prepend, use_append):
 
 
 @pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize(
+    "axis, fill_value, edges",
+    [
+        (0, 0, {"prepend": 0}),
+        (-1, 1000, {"append": np.array(3, dtype=np.uint8)}),
+        (1, 0, {"prepend": np.uint16(2), "append": np.float16(0.5)}),
+    ],
+    ids=["prepend", "append-with-fill", "both-with-promotion"],
+)
+def test_diff_scalar_edges(format, axis, fill_value, edges):
+    array = np.array([[fill_value, 2, 4], [1, fill_value, 7]], dtype=np.int16)
+    x = COO.from_numpy(array, fill_value=fill_value).asformat(format)
+
+    actual = sparse.diff(x, axis=axis, **edges)
+    expected = np.diff(array, axis=axis, **edges)
+
+    assert actual.format == format
+    assert actual.dtype == expected.dtype
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
 @pytest.mark.parametrize("use_prepend, use_append", [(False, False), (True, False), (False, True), (True, True)])
 def test_diff_zero_order(format, use_prepend, use_append):
     array = np.arange(6).reshape(2, 3)
