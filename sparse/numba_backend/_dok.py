@@ -336,7 +336,7 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
         if not isinstance(key, tuple):
             key = (key,)
 
-        if key and all(isinstance(k, Iterable) for k in key):
+        if len(key) != 0 and all(isinstance(k, Iterable) for k in key):
             if len(key) != self.ndim:
                 raise NotImplementedError(f"Index sequences for all {self.ndim} array dimensions needed!")
             if not all(len(key[0]) == len(k) for k in key):
