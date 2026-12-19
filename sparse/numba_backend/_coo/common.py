@@ -421,7 +421,7 @@ def _contains_nan(ar):
     Checks dtype first (fast), then fill_value, then data (slow).
     """
     if isinstance(ar, SparseArray):
-        if not np.issubdtype(ar.dtype, np.floating):
+        if not np.issubdtype(ar.dtype, np.inexact):
             return False
         if ar.nnz != ar.size and np.isnan(ar.fill_value):
             return True
