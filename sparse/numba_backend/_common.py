@@ -113,7 +113,8 @@ def tensordot(a, b, axes=2, *, return_type=None):
     Raises
     ------
     ValueError
-        If all arguments don't have zero fill-values.
+        If a nonzero fill value is present and neither operand consists
+        entirely of its nonzero fill value.
 
     See Also
     --------
@@ -123,8 +124,6 @@ def tensordot(a, b, axes=2, *, return_type=None):
 
     # Much of this is stolen from numpy/core/numeric.py::tensordot
     # Please see license at https://github.com/numpy/numpy/blob/main/LICENSE.txt
-    check_zero_fill_value(a, b)
-
     if _is_scipy_sparse_obj(a):
         a = GCXS.from_scipy_sparse(a)
     if _is_scipy_sparse_obj(b):
@@ -310,18 +309,20 @@ def dot(a, b):
     Raises
     ------
     ValueError
-        If all arguments don't have zero fill-values.
+        If a nonzero fill value is present in a higher-dimensional product
+        and neither operand consists entirely of its nonzero fill value.
 
     See Also
     --------
     - [`numpy.dot`][] : NumPy equivalent function.
     - [`sparse.COO.dot`][] : Equivalent function for COO objects.
     """
-    check_zero_fill_value(a, b)
     if not hasattr(a, "ndim") or not hasattr(b, "ndim"):
         raise TypeError(f"Cannot perform dot product on types {type(a)}, {type(b)}")
 
     if a.ndim == 1 and b.ndim == 1:
+        if a.shape != b.shape:
+            raise ValueError("shape-mismatch for sum")
         if isinstance(a, SparseArray):
             a = as_coo(a)
         if isinstance(b, SparseArray):
@@ -343,6 +344,26 @@ def _dot(a, b, return_type=None):
     from ._sparse_array import SparseArray
 
     out_shape = (a.shape[0], b.shape[1])
+    a_constant = isinstance(a, SparseArray) and a.nnz == 0 and a.fill_value != 0
+    b_constant = isinstance(b, SparseArray) and b.nnz == 0 and b.fill_value != 0
+    if a_constant or b_constant:
+        # Every row (or column) of the uniform operand gives the same reduction.
+        # Broadcast the result after reducing to avoid repeating the input entries.
+        other, fill, axis = (b, a.fill_value, 0) if a_constant else (a, b.fill_value, 1)
+        if isinstance(other, SparseArray):
+            other = as_coo(other)
+        scaled = other * fill
+        reduced = scaled.sum(axis=axis, dtype=_dot_dtype(a.dtype, b.dtype), keepdims=True)
+        if return_type is np.ndarray or (return_type is None and isinstance(reduced, np.ndarray)):
+            if isinstance(reduced, SparseArray):
+                reduced = reduced.todense()
+            return np.broadcast_to(reduced, out_shape).copy()
+        result = as_coo(reduced).broadcast_to(out_shape)
+        if return_type is GCXS or (return_type is None and (isinstance(a, GCXS) or isinstance(b, GCXS))):
+            return result.asformat("gcxs")
+        return result
+
+    check_zero_fill_value(a, b)
     if builtins.all(isinstance(arr, SparseArray) for arr in [a, b]) and builtins.any(
         isinstance(arr, GCXS) for arr in [a, b]
     ):
