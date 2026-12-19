@@ -284,7 +284,8 @@ z[np.array([[0], [2]]), :, np.array([1, 5])]  # shape (2, 2, 6)
 ```
 
 Sparse integer index arrays and assignment to COO arrays are not supported.
-Multidimensional dense boolean masks are not covered by this integer indexing support.
+To select with a multidimensional NumPy boolean mask, convert the mask to COO first,
+for example `z[sparse.COO.from_numpy(mask)]`.
 
 
 **Package Configuration**
