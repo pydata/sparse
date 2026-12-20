@@ -14,6 +14,7 @@ from .._coo.common import linear_loc
 from .._coo.core import COO
 from .._sparse_array import SparseArray
 from .._utils import (
+    _canonicalize_scipy,
     _zero_of_dtype,
     can_store,
     check_compressed_axes,
@@ -245,9 +246,7 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
         ca = (1,) if is_csc else (0,)
         if not is_csc:
             x = x.asformat("csr")
-        if not x.has_canonical_format:
-            x.eliminate_zeros()
-            x.sum_duplicates()
+        x = _canonicalize_scipy(x, fill_value)
         return cls((x.data, x.indices, x.indptr), shape=x.shape, compressed_axes=ca, fill_value=fill_value)
 
     @classmethod
@@ -966,9 +965,7 @@ class CSR(_Compressed2d):
     @classmethod
     def from_scipy_sparse(cls, x, /, *, fill_value=None):
         x = x.asformat("csr", copy=False)
-        if not x.has_canonical_format:
-            x.eliminate_zeros()
-            x.sum_duplicates()
+        x = _canonicalize_scipy(x, fill_value)
 
         return cls((x.data, x.indices, x.indptr), shape=x.shape, fill_value=fill_value)
 
@@ -1002,9 +999,7 @@ class CSC(_Compressed2d):
     @classmethod
     def from_scipy_sparse(cls, x, /, *, fill_value=None):
         x = x.asformat("csc", copy=False)
-        if not x.has_canonical_format:
-            x.eliminate_zeros()
-            x.sum_duplicates()
+        x = _canonicalize_scipy(x, fill_value)
 
         return cls((x.data, x.indices, x.indptr), shape=x.shape, fill_value=fill_value)
 
