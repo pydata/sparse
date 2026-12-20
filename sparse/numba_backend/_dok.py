@@ -88,7 +88,7 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
     ... }
     >>> s6 = DOK((5, 5, 5), values)
     >>> s6
-    <DOK: shape=(5, 5, 5), dtype=int64, nnz=1, fill_value=0.0>
+    <DOK: shape=(5, 5, 5), dtype=int64, nnz=1, fill_value=0>
     """
 
     def __init__(self, shape, data=None, dtype=None, fill_value=None):
@@ -112,24 +112,18 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
             self._make_shallow_copy_of(ar)
             return
 
-        self.dtype = np.dtype(dtype)
-
         if not data:
             data = {}
+        if not isinstance(data, dict):
+            raise ValueError("data must be a dict.")
 
+        if dtype is None and data:
+            dtype = np.result_type(*(np.asarray(value).dtype for value in data.values()))
+        self.dtype = np.dtype(dtype)
         super().__init__(shape, fill_value=fill_value)
 
-        if isinstance(data, dict):
-            if not dtype:
-                if not len(data):
-                    self.dtype = np.dtype("float64")
-                else:
-                    self.dtype = np.result_type(*(np.asarray(x).dtype for x in data.values()))
-
-            for c, d in data.items():
-                self[c] = d
-        else:
-            raise ValueError("data must be a dict.")
+        for coord, value in data.items():
+            self[coord] = value
 
     @classmethod
     def from_scipy_sparse(cls, x, /, *, fill_value=None):
