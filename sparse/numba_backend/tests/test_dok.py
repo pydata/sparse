@@ -285,6 +285,20 @@ def test_float_dtype():
     assert s.dtype == np.float32
 
 
+@pytest.mark.parametrize(
+    "value, fill_value",
+    [(np.int64(1), 2**53 + 1), (np.complex64(1 + 2j), 3 + 4j), (np.int16(1), None)],
+    ids=["large-integer", "complex", "default-zero"],
+)
+def test_inferred_dtype_fill_value(value, fill_value):
+    result = DOK((2,), {(0,): value}, fill_value=fill_value)
+    expected = np.array([value, 0 if fill_value is None else fill_value], dtype=value.dtype)
+
+    assert result.dtype == value.dtype
+    assert result.fill_value.dtype == result.dtype
+    np.testing.assert_array_equal(result.todense(), expected)
+
+
 def test_set_zero():
     s = DOK((1,), dtype=np.uint8)
     s[0] = 1
