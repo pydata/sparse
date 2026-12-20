@@ -2014,7 +2014,7 @@ def moveaxis(a, source, destination):
 
 def pad(array, pad_width, mode="constant", **kwargs):
     """
-    Performs the equivalent of [`sparse.SparseArray`][]. Note that
+    Performs the equivalent of [`numpy.pad`][] for [`sparse.SparseArray`][]. Note that
     this function returns a new array instead of a view.
 
     Parameters
