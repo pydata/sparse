@@ -7,6 +7,7 @@ from numpy.lib.mixins import NDArrayOperatorsMixin
 
 from ._slicing import normalize_index
 from ._sparse_array import SparseArray
+from ._umath import _get_broadcast_shape
 from ._utils import equivalent
 
 
@@ -390,6 +391,11 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
         key = normalize_index(key, self.shape)
 
         key_list = [int(k) if isinstance(k, Integral) else k for k in key]
+
+        # Validate before the recursive assignment can modify any entries.
+        if value.ndim and all(isinstance(k, int | slice) for k in key_list):
+            target_shape = tuple(len(range(k.start, k.stop, k.step)) for k in key_list if isinstance(k, slice))
+            _get_broadcast_shape(value.shape, target_shape, is_result=True)
 
         self._setitem(key_list, value)
 
