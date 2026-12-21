@@ -412,9 +412,8 @@ def nanmean(x, axis=None, keepdims=False, dtype=None, out=None):
     num = np.sum(x2, axis=axis, dtype=dtype, keepdims=keepdims)
 
     with np.errstate(invalid="ignore", divide="ignore"):
-        if num.ndim:
-            return np.true_divide(num, den, casting="unsafe")
-        return (num / den).astype(dtype if dtype is not None else x.dtype)
+        result = np.true_divide(num, den, casting="unsafe")
+        return result.astype(dtype if dtype is not None else x.dtype, copy=False)
 
 
 def _contains_nan(ar):
@@ -1559,6 +1558,7 @@ def _arg_minmax_common(
     if x.ndim == 0:
         raise ValueError("Input array must be at least 1-D, but it's 0-D.")
     axis = normalize_axis(axis, x.ndim)
+    original_shape = x.shape
 
     # If `axis` is None then we need to flatten the input array and memorize
     # the original dimensionality for the final reshape operation.
@@ -1608,7 +1608,11 @@ def _arg_minmax_common(
     if axis_none_original_ndim is not None:
         result = result.reshape([1 for _ in range(axis_none_original_ndim)])
 
-    return result if keepdims else result.squeeze()
+    if keepdims:
+        return result
+
+    output_shape = () if axis_none_original_ndim is not None else original_shape[:axis] + original_shape[axis + 1 :]
+    return result.reshape(output_shape)
 
 
 def matrix_transpose(x, /):

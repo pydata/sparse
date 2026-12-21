@@ -1455,11 +1455,12 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
 
     def broadcast_to(self, shape):
         """
-        Broadcast this array to a compatible shape.
+        Broadcast this [`sparse.COO`][] array using the shape rules of
+        [`numpy.broadcast_to`][].
 
-        Expanding the shape creates a new COO array. An input with no stored
-        entries keeps its fill value without allocating coordinates for the
-        expanded axes.
+        Expanding the shape creates a new COO array. If the input has no
+        stored entries, the result keeps its fill value without allocating
+        a grid of coordinates.
 
         Parameters
         ----------

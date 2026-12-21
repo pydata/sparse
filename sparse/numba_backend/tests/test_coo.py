@@ -2,6 +2,7 @@ import contextlib
 import operator
 import pickle
 import sys
+import warnings
 
 import sparse
 from sparse import COO, DOK
@@ -238,6 +239,30 @@ def test_all_nan_reduction_warning(reduction, axis):
 
     with pytest.warns(RuntimeWarning):
         getattr(sparse, reduction)(s, axis=axis)
+
+
+@pytest.mark.parametrize(
+    "input_dtype, dtype",
+    [("f4", None), ("c8", None), ("f8", "f4"), ("c16", "c8"), ("f8", None), ("c16", None)],
+)
+@pytest.mark.parametrize("axis", [None, 0, -1, ()])
+@pytest.mark.parametrize("keepdims", [False, True])
+@pytest.mark.parametrize("fill_value", [0, np.nan])
+def test_nanmean_output_dtype(input_dtype, dtype, axis, keepdims, fill_value):
+    x = np.array([[0, 1, np.nan], [2, np.nan, 3]], dtype=input_dtype)
+    if np.issubdtype(x.dtype, np.complexfloating):
+        x[1, 0] += 1j
+    s = COO.from_numpy(x, fill_value=fill_value)
+    s.data.flags.writeable = False
+    s.coords.flags.writeable = False
+
+    with np.errstate(invalid="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        expected = np.nanmean(x, axis=axis, keepdims=keepdims, dtype=dtype)
+        actual = sparse.nanmean(s, axis=axis, keepdims=keepdims, dtype=dtype)
+    assert actual.dtype == expected.dtype
+    assert_eq(expected, actual)
+    assert_eq(s, x)
 
 
 @pytest.mark.parametrize(
@@ -2146,6 +2171,54 @@ def test_argmax_argmin_constraint(func):
         func(s, axis=-3)
 
 
+@pytest.mark.parametrize(
+    ("shape", "axis"),
+    [
+        ((1, 2, 3), 0),
+        ((1, 2, 3), 1),
+        ((1, 2, 3), 2),
+        ((1, 2, 3), -2),
+        ((2, 1, 3), 0),
+        ((2, 1, 3), 2),
+        ((1, 1, 3), 2),
+        ((1, 1, 1), 0),
+        ((1, 1, 1), 1),
+        ((1, 2, 1), 1),
+        ((1, 2, 1), None),
+        ((1,), 0),
+        ((1,), None),
+        ((1, 0, 3), 2),
+    ],
+)
+@pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
+def test_argmax_argmin_preserves_singleton_axes(shape, axis, mode):
+    sparse_func, np_func = mode
+
+    arr = np.arange(int(np.prod(shape))).reshape(shape)
+    s_arr = sparse.COO.from_numpy(arr)
+
+    result = sparse_func(s_arr, axis=axis, keepdims=False)
+    expected = np_func(arr, axis=axis, keepdims=False)
+
+    assert result.shape == expected.shape
+    np.testing.assert_equal(result.todense(), expected)
+
+
+@pytest.mark.parametrize("fmt", [sparse.COO, sparse.GCXS, sparse.DOK])
+@pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
+def test_argmax_argmin_singleton_axes_formats(fmt, mode):
+    sparse_func, np_func = mode
+
+    arr = np.arange(6).reshape(1, 2, 3)
+    s_arr = fmt.from_numpy(arr)
+
+    result = sparse_func(s_arr, axis=1)
+    expected = np_func(arr, axis=1)
+
+    assert result.shape == expected.shape
+    np.testing.assert_equal(result.todense(), expected)
+
+
 @pytest.mark.parametrize("config", [(np.inf, "isinf"), (np.nan, "isnan")])
 def test_isinf_isnan(config):
     obj, func_name = config
@@ -2515,6 +2588,13 @@ def test_repeat_invalid_input():
         sparse.repeat(COO.from_numpy(a), repeats=[2, 2, 2])
 
 
+def test_repeat_rejects_out_of_bounds_negative_axis():
+    array = COO.from_numpy(np.array([[0, 2], [0, 4]]))
+
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.repeat(array, repeats=2, axis=-3)
+
+
 @pytest.mark.parametrize("ndim", range(1, 5))
 @pytest.mark.parametrize("repeats", [1, 2, 3])
 def test_repeat(ndim, repeats):
@@ -2633,6 +2713,48 @@ def test_diff_matches_numpy(ndim, shape_range, n, use_prepend, use_append):
             dense_result,
             err_msg=f"Mismatch at axis={axis}, n={n}, prepend={use_prepend}, append={use_append}",
         )
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("use_prepend, use_append", [(False, False), (True, False), (False, True), (True, True)])
+def test_diff_zero_order(format, use_prepend, use_append):
+    array = np.arange(6).reshape(2, 3)
+    x = COO.from_numpy(array).asformat(format)
+    # Zero-order differences must ignore edges, even if their shape is incompatible.
+    edge = np.array([10, 20])
+    kwargs = {}
+    sparse_kwargs = {}
+    if use_prepend:
+        kwargs["prepend"] = edge
+        sparse_kwargs["prepend"] = COO.from_numpy(edge)
+    if use_append:
+        kwargs["append"] = edge
+        sparse_kwargs["append"] = COO.from_numpy(edge)
+
+    result = sparse.diff(x, n=0, **sparse_kwargs)
+
+    assert result is x
+    assert_eq(result, np.diff(array, n=0, **kwargs))
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("n", [-1, -2, np.int64(-1)])
+def test_diff_negative_order(format, n):
+    array = np.arange(6).reshape(2, 3)
+    x = COO.from_numpy(array).asformat(format)
+    with pytest.raises(ValueError, match="order must be non-negative"):
+        np.diff(array, n=n)
+    with pytest.raises(ValueError, match="order must be non-negative"):
+        sparse.diff(x, n=n)
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("axis", [-3, 2])
+def test_diff_invalid_axis(format, axis):
+    x = COO.from_numpy(np.array([[0, 1, 3], [2, 0, 0]])).asformat(format)
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.diff(x, axis=axis)
+    assert sparse.diff(x, axis=axis, n=0) is x
 
 
 def test_diff_invalid_type():

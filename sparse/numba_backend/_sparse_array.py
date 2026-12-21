@@ -723,8 +723,8 @@ class SparseArray:
         >>> x = np.array([[1, 2, 0, 0], [0, 1, 0, 0]], dtype="i8")
         >>> s = COO.from_numpy(x)
         >>> s2 = s.mean(axis=1)
-        >>> s2.todense()  # doctest: +SKIP
-        array([0.5, 1.5, 0., 0.])
+        >>> s2.todense()
+        array([0.75, 0.25])
 
         You can also use the `keepdims` argument to keep the dimensions
         after the mean.
