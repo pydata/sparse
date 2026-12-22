@@ -395,6 +395,28 @@ def test_dot_dense(dtype1, dtype2, ndim1, ndim2):
 
 
 @pytest.mark.parametrize(
+    "x",
+    [
+        np.array([[1 + 2j, 0], [0, 3j]]),
+        np.array([[2**53 + 1, 0], [0, 5]], dtype=np.int64),
+    ],
+)
+@pytest.mark.parametrize("return_type", [COO, GCXS])
+def test_dot_csc_ndarray_sparse_output_dtype(x, return_type):
+    y = np.array([[1, 2], [3, 4]], dtype=x.dtype)
+
+    sx = GCXS.from_numpy(x, compressed_axes=[1])
+    actual = sparse.tensordot(sx, y, axes=1, return_type=return_type)
+    assert isinstance(actual, return_type)
+    np.testing.assert_array_equal(actual.todense(), np.dot(x, y))
+
+    # ndarray @ CSR goes through the same kernel
+    sy = GCXS.from_numpy(x.T.copy(), compressed_axes=[0])
+    actual = sparse.tensordot(y.T, sy, axes=1, return_type=return_type)
+    np.testing.assert_array_equal(actual.todense(), np.dot(y.T, x.T))
+
+
+@pytest.mark.parametrize(
     "a_shape, b_shape",
     [((3, 4, 5), (5, 6)), ((2, 8, 6), (6, 3))],
 )
