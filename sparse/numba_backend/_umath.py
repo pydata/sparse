@@ -421,7 +421,7 @@ class _Elemwise:
             out_type = DOK
         elif all(isinstance(arg, GCXS) for arg in sparse_args):
             out_type = GCXS
-            if len({arg.compressed_axes for arg in sparse_args}) == 1:
+            if len({arg.compressed_axes for arg in sparse_args}) == 1 and sparse_args[0].compressed_axes:
                 out_kwargs["compressed_axes"] = sparse_args[0].compressed_axes
         else:
             out_type = COO
