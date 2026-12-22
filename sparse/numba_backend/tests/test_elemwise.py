@@ -752,6 +752,52 @@ def test_nanmean_regression(dtype):
     assert_eq(array, sparray)
 
 
+@pytest.mark.parametrize("func", [sparse.isposinf, sparse.isneginf, np.isposinf, np.isneginf])
+@pytest.mark.parametrize("format", [COO, GCXS, DOK])
+def test_signed_inf_out(func, format):
+    dense = np.array([[np.inf, -np.inf, 0.0], [np.nan, 1.0, np.inf]])
+    x = COO.from_numpy(dense, fill_value=np.inf)
+    kwargs = {"compressed_axes": (1,)} if format is GCXS else {}
+    out = sparse.zeros(x.shape, dtype=np.int16, format=format, **kwargs)
+    reference = getattr(np, func.__name__)
+    expected = reference(dense, out=np.empty_like(dense, dtype=out.dtype))
+
+    assert_eq(func(x), reference(dense))
+    assert func(x, out=out) is out
+    assert_eq(out, expected)
+    assert_eq(x, dense)
+    if format is GCXS:
+        assert out.compressed_axes == (1,)
+
+
+@pytest.mark.parametrize("func", [np.isposinf, np.isneginf])
+def test_signed_inf_inplace(func):
+    dense = np.array([np.inf, -np.inf, np.nan, 0.0])
+    x = COO.from_numpy(dense, fill_value=-np.inf)
+    assert func(x, out=x) is x
+    assert_eq(x, func(dense, out=dense))
+
+
+@pytest.mark.parametrize("dtype", [np.dtype(np.int16).newbyteorder("S"), "U5", object])
+def test_signed_inf_out_dtype(dtype):
+    dense = np.array([np.inf, -np.inf, 0.0])
+    x = COO.from_numpy(dense, fill_value=np.inf)
+    out = sparse.zeros(x.shape, dtype=dtype)
+    expected = np.isposinf(dense, out=np.empty_like(dense, dtype=dtype))
+
+    assert sparse.isposinf(x, out=out) is out
+    assert out.dtype == expected.dtype
+    np.testing.assert_array_equal(out.todense(), expected)
+
+
+def test_signed_inf_invalid_out():
+    x = sparse.zeros((2, 3))
+    with pytest.raises(ValueError, match="non-broadcastable output operand"):
+        sparse.isposinf(x, out=sparse.zeros((2, 1)))
+    with pytest.raises(TypeError, match="sparse array"):
+        sparse.isneginf(x, out=np.empty(x.shape))
+
+
 # Regression test for gh-580
 @pytest.mark.filterwarnings("error")
 def test_no_deprecation_warning():
