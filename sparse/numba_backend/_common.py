@@ -3189,7 +3189,7 @@ def tile(a, reps):
         Input sparse arrays.
     reps : int or tuple[int, ...]
         The number of repetitions for each dimension.
-        If an integer, the same number of repetitions is applied to all dimensions.
+        If an integer, the number of repetitions applies to the last dimension.
 
     Returns
     -------
@@ -3199,12 +3199,9 @@ def tile(a, reps):
     if not isinstance(a, SparseArray):
         a = as_coo(a)
 
-    if isinstance(reps, int):
+    if isinstance(reps, int | np.integer):
         reps = (reps,)
     reps = tuple(reps)
-
-    if a.ndim == 0:
-        a = a.reshape((1,))
 
     if len(reps) < a.ndim:
         reps = (1,) * (a.ndim - len(reps)) + reps
