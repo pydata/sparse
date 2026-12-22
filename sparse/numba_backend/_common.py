@@ -3225,7 +3225,7 @@ def unstack(x, axis=0):
     Parameters
     ----------
     x : SparseArray
-        Input sparse array. DOK inputs are converted to COO before splitting.
+        Input sparse arrays.
     axis : int
         Axis along which the array will be split
 
@@ -3234,8 +3234,6 @@ def unstack(x, axis=0):
     out : Tuple[SparseArray,...]
         Tuple of slices along the given dimension. All the arrays have the same shape.
     """
-    from ._dok import DOK
-
     ndim = x.ndim
 
     if not (-ndim <= axis < ndim):
@@ -3244,8 +3242,8 @@ def unstack(x, axis=0):
     if not isinstance(x, SparseArray):
         raise TypeError("`a` must be a SparseArray.")
 
-    if isinstance(x, DOK):
-        x = x.to_coo()
+    if not isinstance(x, COO):
+        x = x.asformat("coo")
 
     if axis < 0:
         axis = ndim + axis
