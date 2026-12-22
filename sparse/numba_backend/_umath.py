@@ -689,9 +689,12 @@ class _Elemwise:
         coords = np.asarray(np.unravel_index(np.concatenate(result_indices), self.shape))
         return coords, np.concatenate(result_data)
 
-    @staticmethod
-    def _get_dense_coords_data(arg, coords):
+    def _get_dense_coords_data(self, arg, coords):
         """Sample broadcast dense values without forming a full-shape view."""
+        # A Python scalar must stay one, so that the ufunc applies the same
+        # type promotion (NEP 50) as it does for the fill value and NumPy.
+        if isinstance(self.func, np.ufunc) and type(arg) in (int, float, complex):
+            return arg
         array = np.asarray(arg)
         offset = coords.shape[0] - array.ndim
         indices = tuple(0 if size == 1 else coords[offset + axis] for axis, size in enumerate(array.shape))

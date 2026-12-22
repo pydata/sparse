@@ -881,3 +881,28 @@ def test_elemwise_union_prunes_cancelled_final_block():
     assert result.nnz == size - 1
     np.testing.assert_array_equal(result.coords, np.arange(size - 1)[None, :])
     np.testing.assert_array_equal(result.data, np.r_[3, np.ones(size - 2, dtype=np.int64)])
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs", "dok"])
+@pytest.mark.parametrize("func", [operator.eq, operator.ne, operator.gt, operator.ge, operator.lt, operator.le])
+def test_elemwise_python_scalar_compares_in_array_dtype(format, func):
+    x = np.array([0.1, 0, 0.7], dtype=np.float32)
+    s = sparse.COO.from_numpy(x).asformat(format)
+
+    assert_eq(func(s, 0.1), func(x, 0.1))
+
+
+def test_elemwise_python_int_keeps_uint64_exact():
+    x = np.array([0, 2**53 + 1, 2**64 - 2], dtype=np.uint64)
+    s = COO.from_numpy(x)
+
+    assert_eq(s * 1, x * 1)
+    assert_eq(s & 1, x & 1)
+
+
+@pytest.mark.parametrize("func, scalar", [(operator.eq, 300), (operator.gt, -1)])
+def test_elemwise_python_int_out_of_dtype_range(func, scalar):
+    x = np.array([0, 1, 3], dtype=np.uint8)
+    s = COO.from_numpy(x)
+
+    assert_eq(func(s, scalar), func(x, scalar))
