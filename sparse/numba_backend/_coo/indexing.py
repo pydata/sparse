@@ -36,26 +36,27 @@ def getitem(x, index):
     if isinstance(mask, SparseArray) and mask.dtype == np.bool_:
         return _boolean_index(x, mask.asformat("coo"))
 
-    # If string, this is an index into an np.void
-
-    # Custom dtype.
     if isinstance(index, str):
         data = x.data[index]
-        idx = np.where(data)
-        data = data[idx].flatten()
-        coords = list(x.coords[:, idx[0]])
-        coords.extend(idx[1:])
+        field_fill = np.asarray(x.fill_value[index]).ravel()
+        fill_value = field_fill[0] if field_fill.size else _zero_of_dtype(data.dtype)
 
-        fill_value_idx = np.asarray(x.fill_value[index]).flatten()
-        fill_value = fill_value_idx[0] if fill_value_idx.size else _zero_of_dtype(data.dtype)[()]
-
-        if not equivalent(fill_value, fill_value_idx).all():
+        if not equivalent(fill_value, field_fill).all():
             raise ValueError("Fill-values in the array are inconsistent.")
+
+        # A record can be stored because of another field. Keep exactly the
+        # elements of this field that differ from its own fill value.
+        idx = np.nonzero(~equivalent(data, fill_value))
+        coords = x.coords[:, idx[0]]
+        if data.ndim > 1:
+            # Stacking intp indices with uint64 coordinates would promote to float.
+            subarray_dtype = np.min_scalar_type(max(data.shape[1:]))
+            coords = np.concatenate((coords, np.asarray(idx[1:], dtype=subarray_dtype)))
 
         return COO(
             coords,
-            data,
-            shape=x.shape + x.data.dtype[index].shape,
+            data[idx],
+            shape=x.shape + data.shape[1:],
             has_duplicates=False,
             sorted=True,
             fill_value=fill_value,
