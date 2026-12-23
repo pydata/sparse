@@ -1538,6 +1538,7 @@ def concatenate(arrays, axis=0, compressed_axes=None):
         The input arrays to concatenate.
     axis : int, optional
         The axis along which to concatenate the input arrays. The default is zero.
+        If `None`, the arrays are flattened before they are concatenated.
     compressed_axes : iterable, optional
         The axes to compress if returning a GCXS array.
 
