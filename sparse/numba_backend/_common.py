@@ -1330,8 +1330,12 @@ def _parse_einsum_input(operands):
             raise ValueError(f"Output character {char} did not appear in the input")
 
     # Make sure number operands is equivalent to the number of terms
-    if len(input_subscripts.split(",")) != len(operands):
+    terms = input_subscripts.split(",")
+    if len(terms) != len(operands):
         raise ValueError("Number of einsum subscripts must be equal to the number of operands.")
+    for i, (term, operand) in enumerate(zip(terms, operands, strict=True)):
+        if len(term) != operand.ndim:
+            raise ValueError(f"Expected {len(term)} dimensions for operand {i}, got {operand.ndim}.")
 
     return (input_subscripts, output_subscript, operands)
 
