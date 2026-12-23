@@ -906,3 +906,23 @@ def test_elemwise_python_int_out_of_dtype_range(func, scalar):
     s = COO.from_numpy(x)
 
     assert_eq(func(s, scalar), func(x, scalar))
+
+
+@pytest.mark.parametrize("func", [operator.eq, lambda x, y: x == y, lambda x, y: x + y > 1])
+@pytest.mark.parametrize("scalar", [True, 0.1, 1])
+def test_elemwise_python_scalar_with_any_callable(func, scalar):
+    x = np.array([0.1, 0, 0.9, 1], dtype=np.float32)
+
+    assert_eq(sparse.elemwise(func, COO.from_numpy(x), scalar), func(x, scalar))
+
+
+def test_elemwise_callable_reusing_operand_with_python_scalar():
+    def add(x, y):
+        if np.shape(x) != np.shape(y):
+            return x + y
+        y[...] += x
+        return y
+
+    x = np.array([0, 1.0, 2.0])
+
+    assert_eq(sparse.elemwise(add, COO.from_numpy(x), 2.5), x + 2.5)
