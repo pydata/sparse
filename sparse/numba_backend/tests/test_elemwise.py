@@ -444,6 +444,16 @@ def test_nonzero_outout_fv_ufunc(func, format):
     assert_eq(f, fs)
 
 
+@pytest.mark.parametrize("shape", [(2, 3), (1, 3), (2, 1, 3)])
+def test_elemwise_gcxs_1d_broadcasts_with_dense(shape):
+    x = np.array([1, 0, 2])
+    y = np.arange(np.prod(shape)).reshape(shape)
+    s = GCXS.from_numpy(x)
+
+    assert_eq(s * y, x * y)
+    assert_eq(y * s, y * x)
+
+
 @pytest.mark.parametrize(
     "func, scalar",
     [
