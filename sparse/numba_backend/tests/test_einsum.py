@@ -192,12 +192,30 @@ def test_einsum_shape_check():
         sparse.einsum("abc,acb", x, y)
 
 
+@pytest.mark.parametrize(
+    "subscripts,shapes",
+    [
+        ("i->i", [(2, 2)]),
+        ("ij->ij", [(2,)]),
+        ("i->", [(2, 2)]),
+        ("i,i->", [(2, 1), (2,)]),
+        ("...i,i->...i", [(2, 2), (2, 1)]),
+    ],
+)
+def test_einsum_operand_rank_mismatch(subscripts, shapes):
+    arrays = [np.arange(np.prod(shape)).reshape(shape) for shape in shapes]
+    with pytest.raises(ValueError):
+        np.einsum(subscripts, *arrays)
+    with pytest.raises(ValueError):
+        sparse.einsum(subscripts, *(sparse.COO.from_numpy(a) for a in arrays))
+
+
 @pytest.mark.parametrize("dtype", [np.int64, np.complex128])
 def test_einsum_dtype(dtype):
     x = sparse.random((3, 3), density=0.5) * 10.0
     x = x.astype(np.float64)
 
-    y = sparse.COO.from_numpy(np.ones((3, 1), dtype=np.float64))
+    y = sparse.COO.from_numpy(np.ones(3, dtype=np.float64))
 
     result = sparse.einsum("ij,i->j", x, y, dtype=dtype)
 
