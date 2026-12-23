@@ -241,6 +241,28 @@ def test_all_nan_reduction_warning(reduction, axis):
         getattr(sparse, reduction)(s, axis=axis)
 
 
+@pytest.mark.parametrize("reduction", ["mean", "nanmean"])
+@pytest.mark.parametrize("axis", [[0, -1], range(1, 3), np.array([0, 1])])
+@pytest.mark.parametrize("keepdims", [False, True])
+def test_mean_iterable_axes(reduction, axis, keepdims):
+    x = np.arange(24, dtype=np.float32).reshape(2, 3, 4)
+    if reduction == "nanmean":
+        x[0, 0, 1] = np.nan
+    s = COO.from_numpy(x)
+
+    expected = getattr(np, reduction)(x, axis=tuple(axis), keepdims=keepdims)
+    actual = getattr(sparse, reduction)(s, axis=axis, keepdims=keepdims)
+    assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize("reduction", ["mean", "nanmean"])
+def test_mean_iterator_axis(reduction):
+    axis = iter([0, 1])
+    with pytest.raises(ValueError, match="iterator"):
+        getattr(sparse, reduction)(COO.from_numpy(np.eye(2)), axis=axis)
+    assert list(axis) == [0, 1]
+
+
 @pytest.mark.parametrize(
     "input_dtype, dtype",
     [("f4", None), ("c8", None), ("f8", "f4"), ("c16", "c8"), ("f8", None), ("c16", None)],

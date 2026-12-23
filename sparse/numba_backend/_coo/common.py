@@ -8,7 +8,7 @@ import numba
 
 import numpy as np
 
-from .._sparse_array import SparseArray
+from .._sparse_array import SparseArray, _normalize_mean_axes
 from .._utils import (
     can_store,
     check_consistent_fill_value,
@@ -397,12 +397,8 @@ def nanmean(x, axis=None, keepdims=False, dtype=None, out=None):
     mask = np.isnan(x)
     x2 = where(mask, 0, x)
 
-    # Count the number non-nan elements along axis
+    axis = _normalize_mean_axes(axis, x.ndim)
     nancount = mask.sum(axis=axis, dtype="i8", keepdims=keepdims)
-    if axis is None:
-        axis = tuple(range(x.ndim))
-    elif not isinstance(axis, tuple):
-        axis = (axis,)
     den = reduce(operator.mul, (x.shape[i] for i in axis), 1)
     den -= nancount
 

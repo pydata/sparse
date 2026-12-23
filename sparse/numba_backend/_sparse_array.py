@@ -4,7 +4,7 @@ import contextlib
 import operator
 import warnings
 from abc import ABCMeta, abstractmethod
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from functools import partial, reduce
 from numbers import Integral
 
@@ -19,6 +19,16 @@ _reduce_super_ufunc = {np.add: np.multiply, np.multiply: np.power}
 def _ufunc_output(ufunc, index, *args, **kwargs):
     """Returns one output of a ufunc with several outputs."""
     return ufunc(*args, **kwargs)[index]
+
+
+def _normalize_mean_axes(axis, ndim):
+    """Use the same axes for the element count and the sum."""
+    if axis is None:
+        return tuple(range(ndim))
+    if isinstance(axis, Iterator):
+        raise ValueError("An iterator cannot be used as an axis.")
+    axis = normalize_axis(axis, ndim)
+    return axis if isinstance(axis, tuple) else (axis,)
 
 
 class SparseArray:
@@ -746,10 +756,7 @@ class SparseArray:
         <COO: shape=(), dtype=float64, nnz=0, fill_value=0.5>
         """
 
-        if axis is None:
-            axis = tuple(range(self.ndim))
-        elif not isinstance(axis, tuple):
-            axis = (axis,)
+        axis = _normalize_mean_axes(axis, self.ndim)
         den = reduce(operator.mul, (self.shape[i] for i in axis), 1)
 
         if dtype is None:
