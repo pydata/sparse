@@ -9,6 +9,8 @@ import numpy as np
 
 from ._utils import _zero_of_dtype, equivalent, isscalar
 
+_PYTHON_SCALARS = {bool, int, float, complex}
+
 
 def elemwise(func, *args, **kwargs):
     """
@@ -692,6 +694,10 @@ class _Elemwise:
     @staticmethod
     def _get_dense_coords_data(arg, coords):
         """Sample broadcast dense values without forming a full-shape view."""
+        # A Python scalar must stay one, so that the function applies the same
+        # type promotion (NEP 50) as it does for the fill value and NumPy.
+        if type(arg) in _PYTHON_SCALARS:
+            return arg
         array = np.asarray(arg)
         offset = coords.shape[0] - array.ndim
         indices = tuple(0 if size == 1 else coords[offset + axis] for axis, size in enumerate(array.shape))
@@ -709,8 +715,11 @@ class _Elemwise:
             return self.func(*func_args, dtype=self.dtype, **self.kwargs)
         except TypeError:
             try:
-                func_args = np.broadcast_arrays(*func_args)
-                out = np.empty(func_args[0].shape, dtype=self.dtype)
+                # Python scalars are left out to keep their type promotion
+                arrays = np.broadcast_arrays(*(arg for arg in func_args if type(arg) not in _PYTHON_SCALARS))
+                out = np.empty(arrays[0].shape, dtype=self.dtype)
+                arrays = iter(arrays)
+                func_args = [arg if type(arg) in _PYTHON_SCALARS else next(arrays) for arg in func_args]
                 return self.func(*func_args, out=out, **self.kwargs)
             except TypeError:
                 return self.func(*func_args, **self.kwargs).astype(self.dtype)
