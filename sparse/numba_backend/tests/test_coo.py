@@ -1805,6 +1805,14 @@ def test_diagonal():
         sparse.diagonal(a, axis1=1, axis2=-1)
 
 
+@pytest.mark.parametrize("fill_value", [5, np.nan])
+def test_diagonalize_rejects_nonzero_fill_value(fill_value):
+    a = sparse.COO.from_numpy(np.array([fill_value, 2, fill_value]), fill_value=fill_value)
+
+    with pytest.raises(ValueError, match="zero fill value"):
+        sparse.diagonalize(a)
+
+
 def test_diagonalize():
     assert_eq(sparse.diagonalize(np.ones(3)), sparse.eye(3))
 
