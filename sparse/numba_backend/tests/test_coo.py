@@ -241,6 +241,19 @@ def test_all_nan_reduction_warning(reduction, axis):
         getattr(sparse, reduction)(s, axis=axis)
 
 
+@pytest.mark.parametrize("reduction", ["nanmax", "nanmin"])
+@pytest.mark.parametrize("fill_value", [0, np.nan])
+def test_complex_all_nan_slice_warning(reduction, fill_value):
+    x = np.array([[np.nan, np.nan], [1 + 2j, np.nan]])
+    s = COO.from_numpy(x, fill_value=fill_value)
+
+    with pytest.warns(RuntimeWarning, match="All-NaN slice encountered"):
+        actual = getattr(sparse, reduction)(s, axis=1)
+    with pytest.warns(RuntimeWarning, match="All-NaN slice encountered"):
+        expected = getattr(np, reduction)(x, axis=1)
+    assert_eq(actual, expected)
+
+
 @pytest.mark.parametrize(
     "input_dtype, dtype",
     [("f4", None), ("c8", None), ("f8", "f4"), ("c16", "c8"), ("f8", None), ("c16", None)],
