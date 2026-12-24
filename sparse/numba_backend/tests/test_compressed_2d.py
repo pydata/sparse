@@ -136,3 +136,56 @@ def test_matmul(random_sparse_small):
     expected = arr @ arr
 
     assert_eq(actual, expected)
+
+
+@pytest.mark.parametrize(
+    "cls, indices, indptr, pruned_indices, pruned_indptr",
+    [
+        (CSR, [0, 2, 1], [0, 2, 3], [0, 1], [0, 1, 2]),
+        (CSC, [0, 1, 0], [0, 2, 2, 3], [0, 0], [0, 1, 1, 2]),
+    ],
+)
+@pytest.mark.parametrize("fill_value", [0.0, 5.0, np.nan])
+def test_prune_from_tuple(cls, indices, indptr, pruned_indices, pruned_indptr, fill_value):
+    data = np.array([1.0, fill_value, 2.0], dtype=np.float64)
+    shape = (2, 3)
+
+    unpruned = cls((data, indices, indptr), shape=shape, fill_value=fill_value, prune=False)
+    pruned = cls((data, indices, indptr), shape=shape, fill_value=fill_value, prune=True)
+
+    assert unpruned.nnz == 3
+    assert pruned.nnz == 2
+    np.testing.assert_array_equal(pruned.data, np.array([1.0, 2.0]))
+    np.testing.assert_array_equal(pruned.indices, np.array(pruned_indices))
+    np.testing.assert_array_equal(pruned.indptr, np.array(pruned_indptr))
+    assert_eq(pruned, unpruned.todense())
+
+
+@pytest.mark.parametrize("cls, indices, indptr", [(CSR, [0, 2, 1], [0, 2, 3]), (CSC, [0, 1, 0], [0, 2, 2, 3])])
+def test_prune_all_fill_values(cls, indices, indptr):
+    shape = (2, 3)
+    arr = cls(([0, 0, 0], indices, indptr), shape=shape, prune=True)
+
+    assert arr.nnz == 0
+    np.testing.assert_array_equal(arr.indptr, np.zeros(len(indptr), dtype=arr.indptr.dtype))
+    assert_eq(arr, np.zeros(shape, dtype=arr.dtype))
+
+
+@pytest.mark.parametrize("source_type", ["coo", "gcxs"])
+def test_prune_from_sparse(cls, source_type):
+    coo = COO(
+        np.array([[0, 0, 1], [0, 2, 1]]),
+        np.array([1, 0, 2]),
+        shape=(2, 3),
+        has_duplicates=False,
+        sorted=True,
+        prune=False,
+    )
+    src = coo if source_type == "coo" else GCXS.from_coo(coo, compressed_axes=cls.class_compressed_axes)
+
+    unpruned = cls(src, prune=False)
+    pruned = cls(src, prune=True)
+
+    assert unpruned.nnz == 3
+    assert pruned.nnz == 2
+    assert_eq(pruned, coo.todense())
