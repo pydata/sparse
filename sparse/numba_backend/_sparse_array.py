@@ -21,6 +21,13 @@ def _ufunc_output(ufunc, index, *args, **kwargs):
     return ufunc(*args, **kwargs)[index]
 
 
+def _numpy_diff(a, n=1, axis=-1, prepend=None, append=None):
+    """NumPy takes n before axis, while sparse.diff takes axis before n."""
+    from ._common import diff
+
+    return diff(a, axis=axis, n=n, prepend=prepend, append=append)
+
+
 class SparseArray:
     """
     An abstract base class for all the sparse array classes.
@@ -301,6 +308,9 @@ class SparseArray:
 
     def __array_function__(self, func, types, args, kwargs):
         import sparse as module
+
+        if func is np.diff:
+            return _numpy_diff(*args, **kwargs)
 
         sparse_func = None
         try:
