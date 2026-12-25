@@ -209,11 +209,9 @@ def sanitize_index(ind):
         ind = np.array([], dtype=np.intp)
     ind = np.asarray(ind)
     if ind.dtype == np.bool_:
-        nonzero = np.nonzero(ind)
-        if len(nonzero) == 1:
-            # If a 1-element tuple, unwrap the element
-            nonzero = nonzero[0]
-        return np.asanyarray(nonzero)
+        if ind.ndim > 1:
+            raise IndexError("Only one-dimensional dense boolean indices are supported.")
+        return np.nonzero(ind)[0]
     if np.issubdtype(ind.dtype, np.integer):
         return ind
 
