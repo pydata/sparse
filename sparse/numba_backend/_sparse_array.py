@@ -431,6 +431,10 @@ class SparseArray:
 
         if not isinstance(axis, tuple):
             axis = (axis,)
+        if method.identity is None and "initial" not in kwargs:
+            reduced_axes = range(self.ndim) if None in axis else axis
+            if any(self.shape[ax] == 0 for ax in reduced_axes):
+                raise ValueError(f"zero-size array to reduction operation {method.__name__} which has no identity")
         out = self._reduce_calc(method, axis, keepdims, **kwargs)
         if len(out) == 1:
             return out[0] if isinstance(out[0], SparseArray) else type(self).from_numpy(np.array(out[0]))
