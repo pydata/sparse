@@ -3246,6 +3246,9 @@ def unstack(x, axis=0):
     if not isinstance(x, SparseArray):
         raise TypeError("`a` must be a SparseArray.")
 
+    if not isinstance(x, COO):
+        x = x.asformat("coo")
+
     if axis < 0:
         axis = ndim + axis
     new_order = (axis,) + tuple(i for i in range(ndim) if i != axis)

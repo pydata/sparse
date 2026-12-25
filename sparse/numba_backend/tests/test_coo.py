@@ -2668,6 +2668,20 @@ def test_unstack_matches_numpy(ndim, shape_range):
             np.testing.assert_array_equal(actual, expected, err_msg=f"Mismatch at slice {i} on axis {axis}")
 
 
+@pytest.mark.parametrize("fmt", [COO, DOK, sparse.GCXS, sparse._compressed.CSR, sparse._compressed.CSC])
+def test_unstack_formats(fmt):
+    a = np.array([[-1, 7, -1], [0, -1, -1]], dtype=np.int16)
+    x = COO.from_numpy(a, fill_value=-1).asformat(fmt)
+
+    parts = sparse.unstack(x, axis=-1)
+
+    assert isinstance(parts, tuple)
+    for part, expected in zip(parts, a.T, strict=True):
+        assert isinstance(part, COO)
+        assert part.fill_value == x.fill_value
+        assert_eq(part, expected)
+
+
 @pytest.mark.parametrize("axis", [-10, 10, 100, -100])
 def test_unstack_invalid_axis(axis):
     a = COO.from_numpy(np.arange(6).reshape(2, 3))
