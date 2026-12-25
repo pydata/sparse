@@ -21,6 +21,9 @@ if not NEP18_ENABLED:
         np.sum,
         lambda x: np.sum(x, axis=0),
         lambda x: np.transpose(x),
+        lambda x: np.diff(x, 1, 0),
+        lambda x: np.diff(x, 2, axis=1),
+        lambda x: np.diff(a=x),
     ],
 )
 def test_unary(func):
