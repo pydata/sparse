@@ -7,6 +7,10 @@ def concatenate(arrays, axis=0, compressed_axes=None):
     from .compressed import GCXS
 
     check_consistent_fill_value(arrays)
+    if axis is None:
+        # like NumPy and COO: flatten the arrays, then join them end to end
+        axis = 0
+        arrays = [arr.flatten() for arr in arrays]
     arrays = [arr if isinstance(arr, GCXS) else GCXS(arr, compressed_axes=(axis,)) for arr in arrays]
     axis = normalize_axis(axis, arrays[0].ndim)
     dim = sum(x.shape[axis] for x in arrays)

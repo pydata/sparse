@@ -370,6 +370,16 @@ def test_concatenate():
     assert_eq(np.concatenate([x, y, z], axis=-1), sparse.concatenate([xx, yy, zz], axis=-1))
 
 
+@pytest.mark.parametrize("shapes", [((2, 3), (4, 3)), ((2, 3), (5,)), ((4,), (3,)), ((2, 3, 4), (0, 2))])
+@pytest.mark.parametrize("fill_value", [0, 2])
+def test_concatenate_axis_none(shapes, fill_value):
+    arrays = [sparse.random(shape, density=0.5, format="gcxs", fill_value=fill_value) for shape in shapes]
+    dense = [a.todense() for a in arrays]
+
+    assert_eq(np.concatenate(dense, axis=None), sparse.concatenate(arrays, axis=None))
+    assert_eq(np.concatenate(dense, axis=None), sparse.concat(arrays, axis=None))
+
+
 @pytest.mark.parametrize("axis", [0, 1])
 @pytest.mark.parametrize("func", [sparse.stack, sparse.concatenate])
 def test_concatenate_mixed(func, axis):

@@ -420,6 +420,13 @@ def test_dok_concat_stack(func):
     assert_eq(func([s1, s2]), func([x1, x2]))
 
 
+def test_dok_concatenate_axis_none():
+    s1 = sparse.random((2, 3), density=0.5, format="dok")
+    s2 = sparse.random((4,), density=0.5, format="dok")
+
+    assert_eq(np.concatenate([s1.todense(), s2.todense()], axis=None), sparse.concatenate([s1, s2], axis=None))
+
+
 def test_dok_indexing():
     s = sparse.DOK((3, 3))
     s[1, 2] = 0.5
