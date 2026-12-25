@@ -799,6 +799,23 @@ def test_stack(shape, axis):
     assert_eq(np.stack([x, y, z], axis=axis), sparse.stack([xx, yy, zz], axis=axis))
 
 
+@pytest.mark.parametrize("func", [np.stack, np.concatenate])
+@pytest.mark.parametrize("axis", [0, -1])
+def test_join_uint64_coords(func, axis):
+    x = np.array([[0, 2], [3, 0]])
+    y = np.array([[4, 0], [0, 5]])
+    a = COO.from_numpy(x, idx_dtype=np.uint64)
+    b = COO.from_numpy(y, idx_dtype=np.int64)
+    assert_eq(func([x, y], axis=axis), func([a, b], axis=axis))
+
+
+def test_stack_large_uint64_coords():
+    index = 2**53 + 1
+    a = COO(np.array([[index]], dtype=np.uint64), [1], shape=(index + 1,))
+    result = sparse.stack([a, a])
+    assert result.coords.tolist() == [[0, 1], [index, index]]
+
+
 def test_large_concat_stack():
     data = np.array([1], dtype=np.uint8)
     coords = np.array([[255]], dtype=np.uint8)
