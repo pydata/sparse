@@ -57,6 +57,16 @@ def test_reductions(reduction, random_sparse, axis, keepdims, kwargs):
     assert_eq(xx, yy)
 
 
+@pytest.mark.parametrize("keepdims", [True, False])
+@pytest.mark.parametrize("axis", [(1, 0, 2), (2, 1, 0), (-1, -2, -3)])
+def test_reductions_all_axes_unordered(axis, keepdims):
+    x = np.arange(24).reshape(2, 3, 4) % 5
+    s = GCXS.from_numpy(x)
+
+    assert_eq(s.sum(axis=axis, keepdims=keepdims), x.sum(axis=axis, keepdims=keepdims))
+    assert_eq(s.max(axis=axis, keepdims=keepdims), x.max(axis=axis, keepdims=keepdims))
+
+
 @pytest.mark.xfail(reason=("Setting output dtype=float16 produces results inconsistent with numpy"))
 @pytest.mark.filterwarnings("ignore:overflow")
 @pytest.mark.parametrize(
