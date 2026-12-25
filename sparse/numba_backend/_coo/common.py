@@ -129,6 +129,15 @@ def kron(a, b):
     return COO(o_coords, o_data, shape=o_shape, has_duplicates=False)
 
 
+def _concatenate_coords(arrays):
+    """Join COO coordinates without promoting mixed signed and uint64 indices to float64."""
+    coords = [x.coords for x in arrays]
+    if any(c.dtype.type is np.uint64 for c in coords):
+        # COO coordinates are nonnegative, so every input index fits in uint64.
+        coords = [c.astype(np.uint64, copy=False) for c in coords]
+    return np.concatenate(coords, axis=1)
+
+
 def concatenate(arrays, axis=0):
     """
     Concatenate the input arrays along the given dimension.
@@ -171,7 +180,7 @@ def concatenate(arrays, axis=0):
     shape[axis] = dim
 
     data = np.concatenate([x.data for x in arrays])
-    coords = np.concatenate([x.coords for x in arrays], axis=1)
+    coords = _concatenate_coords(arrays)
 
     if not can_store(coords.dtype, max(shape)):
         coords = coords.astype(np.min_scalar_type(max(shape)))
@@ -225,12 +234,13 @@ def stack(arrays, axis=0):
     arrays = [x if isinstance(x, COO) else COO(x) for x in arrays]
     axis = normalize_axis(axis, arrays[0].ndim + 1)
     data = np.concatenate([x.data for x in arrays])
-    coords = np.concatenate([x.coords for x in arrays], axis=1)
+    coords = _concatenate_coords(arrays)
     shape = list(arrays[0].shape)
     shape.insert(axis, len(arrays))
 
     nnz = 0
-    new = np.empty(shape=(coords.shape[1],), dtype=np.intp)
+    axis_dtype = np.uint64 if coords.dtype == np.uint64 else np.intp
+    new = np.empty(shape=(coords.shape[1],), dtype=axis_dtype)
     for dim, x in enumerate(arrays):
         new[nnz : x.nnz + nnz] = dim
         nnz += x.nnz
