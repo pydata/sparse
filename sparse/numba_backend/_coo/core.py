@@ -15,6 +15,7 @@ from numpy.lib.mixins import NDArrayOperatorsMixin
 from .._sparse_array import SparseArray
 from .._umath import broadcast_to
 from .._utils import (
+    _canonicalize_scipy,
     _zero_of_dtype,
     can_store,
     check_fill_value,
@@ -491,9 +492,7 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
         True
         """
         x = x.asformat("coo")
-        if not x.has_canonical_format:
-            x.eliminate_zeros()
-            x.sum_duplicates()
+        x = _canonicalize_scipy(x, fill_value)
 
         def _coords(x):
             c = getattr(x, "coords", None)

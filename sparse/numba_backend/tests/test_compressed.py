@@ -193,6 +193,33 @@ def test_to_scipy_sparse(fill_value_in, fill_value_out, format):
     assert_eq(s, s2)
 
 
+@pytest.mark.parametrize("format", [sparse.COO, sparse.DOK, GCXS, sparse._compressed.CSR, sparse._compressed.CSC])
+def test_from_scipy_sparse_explicit_zero(format):
+    sp = pytest.importorskip("scipy.sparse")
+    # An observed zero is distinct from a missing value, even before canonicalization.
+    if format in (sparse.COO, sparse.DOK):
+        x = sp.coo_matrix(([0.0, 2.0], ([0, 0], [1, 0])), shape=(1, 3))
+    else:
+        x = sp.csr_matrix(([0.0, 2.0], [1, 0], [0, 2]), shape=(1, 3))
+        if format is sparse._compressed.CSC:
+            x = x.T
+
+    result = format.from_scipy_sparse(x, fill_value=np.nan)
+    np.testing.assert_array_equal(result.todense(), np.array([2.0, 0.0, np.nan]).reshape(x.shape))
+    np.testing.assert_array_equal(x.data, [0.0, 2.0])
+
+
+def test_scipy_copy_roundtrip_with_nan_fill():
+    pytest.importorskip("scipy.sparse")
+    values = np.array([[2.0, 0.0, np.nan]])
+    original = sparse.COO.from_numpy(values, fill_value=np.nan)
+    copied = original.to_scipy_sparse(accept_fv=np.nan).copy()
+
+    restored = sparse.COO.from_scipy_sparse(copied, fill_value=np.nan)
+    assert sparse.nanmean(restored) == 1.0
+    np.testing.assert_array_equal(restored.todense(), values)
+
+
 def test_tocoo():
     coo = sparse.random((5, 6), density=0.5)
     b = GCXS.from_coo(coo)

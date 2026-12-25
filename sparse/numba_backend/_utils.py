@@ -403,6 +403,16 @@ def normalize_axis(axis, ndim):
     raise ValueError(f"axis {axis} not understood")
 
 
+def _canonicalize_scipy(x, fill_value):
+    if not x.has_canonical_format:
+        x = x.copy()
+        # Explicit zeros are observations when missing entries have a different fill.
+        if fill_value is None or fill_value == 0:
+            x.eliminate_zeros()
+        x.sum_duplicates()
+    return x
+
+
 def equivalent(x, y, /, loose=False):
     """
     Checks the equivalence of two scalars or arrays with broadcasting. Assumes
