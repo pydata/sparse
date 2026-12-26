@@ -73,6 +73,19 @@ def test_scalar_coo_roundtrip(convert, value, fill_value):
     assert result.nnz == original.nnz
 
 
+@pytest.mark.parametrize("nonzero", [sparse.nonzero, np.nonzero])
+def test_dok_nonzero(nonzero):
+    array = DOK((2, 3), dtype=int)
+    array[1, 0] = 3
+    array[0, 2] = 2
+
+    actual = nonzero(array)
+    expected = np.nonzero(array.todense())
+
+    for actual_axis, expected_axis in zip(actual, expected, strict=True):
+        np.testing.assert_array_equal(actual_axis, expected_axis)
+
+
 def test_convert_to_numpy():
     s = sparse.random((2, 3, 4), 0.5, format="dok")
     x = s.todense()
