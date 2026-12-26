@@ -781,6 +781,18 @@ def test_concatenate_mixed(func, axis):
         func([d, s, s], axis=axis)
 
 
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize(
+    "shapes, axis",
+    [(((2, 3), (2, 4)), 0), (((2, 3), (2, 3, 1)), 0), (((2, 3), (2,)), -1), (((2, 3), (3, 3)), -1)],
+)
+def test_concatenate_requires_compatible_shapes(format, shapes, axis):
+    arrays = [sparse.zeros(shape, format=format) for shape in shapes]
+
+    with pytest.raises(ValueError, match="same number of dimensions|dimensions except"):
+        sparse.concatenate(arrays, axis=axis)
+
+
 def test_concatenate_noarrays():
     with pytest.raises(ValueError):
         sparse.concatenate([])

@@ -1,6 +1,6 @@
 import numpy as np
 
-from .._utils import can_store, check_consistent_fill_value, normalize_axis
+from .._utils import can_store, check_concatenate_shapes, check_consistent_fill_value, normalize_axis
 
 
 def concatenate(arrays, axis=0, compressed_axes=None):
@@ -9,10 +9,10 @@ def concatenate(arrays, axis=0, compressed_axes=None):
     check_consistent_fill_value(arrays)
     arrays = [arr if isinstance(arr, GCXS) else GCXS(arr, compressed_axes=(axis,)) for arr in arrays]
     axis = normalize_axis(axis, arrays[0].ndim)
+    check_concatenate_shapes(arrays, axis)
     dim = sum(x.shape[axis] for x in arrays)
     shape = list(arrays[0].shape)
     shape[axis] = dim
-    assert all(x.shape[ax] == arrays[0].shape[ax] for x in arrays for ax in set(range(arrays[0].ndim)) - {axis})
     if compressed_axes is None:
         compressed_axes = (axis,)
     if arrays[0].ndim == 1:

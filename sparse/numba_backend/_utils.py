@@ -596,6 +596,17 @@ def check_zero_fill_value(*args, loose=True):
             )
 
 
+def check_concatenate_shapes(arrays, axis):
+    """Raise if the arrays differ in rank or in a non-concatenation dimension."""
+    shape = arrays[0].shape
+    for array in arrays[1:]:
+        other_shape = array.shape
+        if len(other_shape) != len(shape):
+            raise ValueError("all input arrays must have the same number of dimensions")
+        if other_shape[:axis] != shape[:axis] or other_shape[axis + 1 :] != shape[axis + 1 :]:
+            raise ValueError("all input array dimensions except the concatenation axis must match")
+
+
 def check_consistent_fill_value(arrays):
     """
     Checks if all the arguments have consistent fill-values.
