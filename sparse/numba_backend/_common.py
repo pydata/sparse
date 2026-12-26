@@ -2751,7 +2751,8 @@ def reshape(x, /, shape, *, copy=None):
     >>> o.todense()
     array([[0, 1, 2, 0]])
     """
-    return x.reshape(shape=shape)
+    result = x.reshape(shape=shape)
+    return result.copy() if copy else result
 
 
 @_check_device
