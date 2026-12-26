@@ -1911,12 +1911,12 @@ def can_cast(from_: SparseArray, to: np.dtype, /, *, casting: str = "safe") -> b
 
 def outer(a, b, out=None):
     """
-    Return outer product of two sparse arrays.
+    Return the outer product of two arrays.
 
     Parameters
     ----------
-    a, b : sparse.SparseArray
-        The input arrays.
+    a, b : array_like
+        The input arrays, flattened before computing the outer product.
     out : sparse.SparseArray
         The output array.
 
@@ -1935,10 +1935,8 @@ def outer(a, b, out=None):
     from ._coo import COO
     from ._sparse_array import SparseArray
 
-    if isinstance(a, SparseArray):
-        a = COO(a)
-    if isinstance(b, SparseArray):
-        b = COO(b)
+    a = COO(a) if isinstance(a, SparseArray) else np.asarray(a)
+    b = COO(b) if isinstance(b, SparseArray) else np.asarray(b)
     return np.multiply.outer(a.flatten(), b.flatten(), out=out)
 
 
