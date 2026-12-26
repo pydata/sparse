@@ -811,6 +811,23 @@ def test_large_concat_stack():
     assert_eq(np.concatenate((x, x)), sparse.concatenate((xs, xs)))
 
 
+@pytest.mark.parametrize(
+    ("sparse_func", "numpy_func"), [(sparse.stack, np.stack), (sparse.concatenate, np.concatenate)]
+)
+@pytest.mark.parametrize(
+    ("formats", "out_format"),
+    [(("coo", "coo"), "coo"), (("gcxs", "gcxs"), "gcxs"), (("gcxs", "coo"), "coo")],
+)
+def test_join_from_generator(sparse_func, numpy_func, formats, out_format):
+    dense = [np.eye(2, dtype=int), np.arange(4).reshape(2, 2)]
+    arrays = (sparse.asarray(array, format=format) for array, format in zip(dense, formats, strict=True))
+
+    actual = sparse_func(arrays)
+
+    assert actual.format == out_format
+    assert_eq(actual, numpy_func(dense))
+
+
 def test_addition():
     a = sparse.random((2, 3, 4), density=0.5)
     x = a.todense()
