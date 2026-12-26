@@ -1963,6 +1963,15 @@ def test_outer(shape1, shape2):
     assert_eq(np.multiply.outer(s1, s2), np.multiply.outer(x1, x2))
 
 
+@pytest.mark.parametrize("other", [2, [[1, 2], [3, 4]]])
+def test_outer_array_like(other):
+    x = np.array([[0, 1], [2, 0]])
+    s = sparse.COO.from_numpy(x)
+
+    assert_eq(np.outer(s, other), np.outer(x, other))
+    assert_eq(np.outer(other, s), np.outer(other, x))
+
+
 def test_scalar_list_init():
     a = sparse.COO([], [], ())
     b = sparse.COO([], [1], ())
