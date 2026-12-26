@@ -799,6 +799,14 @@ def test_stack(shape, axis):
     assert_eq(np.stack([x, y, z], axis=axis), sparse.stack([xx, yy, zz], axis=axis))
 
 
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+def test_stack_requires_matching_shapes(format):
+    arrays = [sparse.zeros((rows, 3), format=format) for rows in (2, 3)]
+
+    with pytest.raises(ValueError, match="all input arrays must have the same shape"):
+        sparse.stack(arrays, axis=0)
+
+
 def test_large_concat_stack():
     data = np.array([1], dtype=np.uint8)
     coords = np.array([[255]], dtype=np.uint8)
