@@ -1522,6 +1522,7 @@ def stack(arrays, axis=0, compressed_axes=None):
     """
     from ._compressed import GCXS
 
+    arrays = tuple(arrays)
     if not builtins.all(isinstance(arr, GCXS) for arr in arrays):
         from ._coo import stack as coo_stack
 
@@ -1561,6 +1562,7 @@ def concatenate(arrays, axis=0, compressed_axes=None):
     """
     from ._compressed import GCXS
 
+    arrays = tuple(arrays)
     if not builtins.all(isinstance(arr, GCXS) for arr in arrays):
         from ._coo import concatenate as coo_concat
 
