@@ -213,6 +213,16 @@ def test_complex_nan_reduction_empty(reduction, dtype, shape, fill_value):
     assert_eq(expected, actual)
 
 
+@pytest.mark.parametrize("count", [2049, 70000])
+def test_mean_float16_large_count(count):
+    x = np.zeros((2, count), dtype=np.int32)
+    x[:, 0] = [60000, -30000]
+    expected = x.mean(axis=1, dtype=np.float16)
+    actual = COO.from_numpy(x).mean(axis=1, dtype=np.float16)
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual.todense(), expected)
+
+
 @pytest.mark.parametrize("reduction", ["sum", "mean"])
 @pytest.mark.parametrize("axis", [None, 0, 1])
 def test_reduction_nan_fill_value(reduction, axis):
