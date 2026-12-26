@@ -213,6 +213,18 @@ def test_complex_nan_reduction_empty(reduction, dtype, shape, fill_value):
     assert_eq(expected, actual)
 
 
+@pytest.mark.parametrize("fmt", [COO, sparse.GCXS])
+@pytest.mark.parametrize("reduction", ["sum", "prod"])
+def test_uint64_reduction_preserves_low_bits(fmt, reduction):
+    # Include a partially stored row, a fill-only row and a fully stored row.
+    x = np.array([[2**53 + 1, 2], [2, 2], [2**53 + 1, 1]], dtype=np.uint64)
+    s = fmt.from_numpy(x, fill_value=2)
+    result = getattr(s, reduction)(axis=1)
+    expected = getattr(x, reduction)(axis=1)
+    assert result.dtype == expected.dtype
+    np.testing.assert_array_equal(result.todense(), expected)
+
+
 @pytest.mark.parametrize("reduction", ["sum", "mean"])
 @pytest.mark.parametrize("axis", [None, 0, 1])
 def test_reduction_nan_fill_value(reduction, axis):
