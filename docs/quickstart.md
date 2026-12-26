@@ -24,16 +24,20 @@ s = sparse.COO(x)  # convert to sparse array
 ```
 
 These store the same information and support many of the same operations,
-but the sparse version takes up less space in memory
+but the sparse version takes up less space in memory. Here is one run
+with 64-bit coordinates.
 
 ```python
 >>> x.nbytes
 8000000
 >>> s.nbytes
-1102706
+3207872
 >>> s
 <COO: shape=(100, 100, 100), dtype=float64, nnz=100246, fill_value=0.0>
 ```
+
+See [Compare sparse and dense arrays](performance.md) to check when COO
+saves space and how density affects matrix multiplication.
 
 For more efficient ways to construct sparse arrays,
 see documentation on [Construct sparse arrays][construct-sparse-arrays].

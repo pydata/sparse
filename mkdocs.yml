@@ -91,6 +91,7 @@ nav:
     - quickstart.md
     - construct.md
     - operations.md
+    - performance.md
     - migration-jl.md
   - API:
     - api.md
