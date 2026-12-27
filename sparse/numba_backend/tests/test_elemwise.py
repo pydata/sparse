@@ -102,6 +102,19 @@ def test_elemwise_mixed(shape1, shape2, format, rng):
 
 
 @pytest.mark.parametrize("format", [COO, GCXS, DOK])
+def test_elemwise_dense_result_dtype(format):
+    x = np.array([120, 0], dtype=np.int8)
+    y = np.array([10, 1], dtype=np.int8)
+
+    result = np.add(format.from_numpy(x), y, dtype=np.int64)
+    expected = np.add(x, y, dtype=np.int64)
+
+    assert isinstance(result, np.ndarray)
+    assert result.dtype == expected.dtype
+    np.testing.assert_array_equal(result, expected)
+
+
+@pytest.mark.parametrize("format", [COO, GCXS, DOK])
 def test_elemwise_mixed_empty(format, rng):
     s1 = sparse.random((2, 0, 4), density=0.5, format=format)
     x2 = rng.random((2, 0, 4))

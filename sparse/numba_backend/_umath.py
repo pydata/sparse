@@ -536,10 +536,12 @@ class _Elemwise:
 
         zero_args = tuple(get_zero_arg(a) for a in self.args)
 
-        # Some elemwise functions require a dtype argument, some abhorr it.
+        # Keep the requested dtype for dense evaluation if the function accepts it.
+        dtype = self.dtype
         try:
-            fill_value_array = self.func(*zero_args, dtype=self.dtype, **self.kwargs)
+            fill_value_array = self.func(*zero_args, dtype=dtype, **self.kwargs)
         except TypeError:
+            dtype = None
             fill_value_array = self.func(*zero_args, **self.kwargs)
 
         try:
@@ -558,6 +560,8 @@ class _Elemwise:
             )
         if not equivalent_fv:
             self._dense_result = True
+            if dtype is not None:
+                self.kwargs["dtype"] = dtype
 
         # Store dtype separately if needed.
         if self.dtype is not None:
