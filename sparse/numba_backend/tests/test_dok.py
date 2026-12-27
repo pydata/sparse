@@ -554,3 +554,25 @@ def test_setitem_sparse_value_0d():
     s[1, 1] = sparse.COO.from_numpy(np.array(2.0))
 
     assert s.data == {(0, 0): 3.0, (1, 1): 2.0}
+
+
+@pytest.mark.parametrize("func", ["isnan", "isinf"])
+@pytest.mark.parametrize("fill_value", [0.0, np.nan, np.inf])
+def test_dok_nonfinite(func, fill_value):
+    x = DOK((5,), dtype=float, fill_value=fill_value)
+    x[:4] = [0.0, np.nan, np.inf, -np.inf]
+
+    result = getattr(sparse, func)(x)
+
+    assert isinstance(result, DOK)
+    assert result.dtype == np.bool_
+    assert result.fill_value == getattr(np, func)(fill_value)
+    assert_eq(result, getattr(np, func)(x.todense()))
+
+
+@pytest.mark.parametrize("func", [sparse.isnan, sparse.isinf])
+def test_dok_nonfinite_empty(func):
+    x = DOK((0, 3), dtype=float)
+    result = func(x)
+    assert isinstance(result, DOK)
+    assert_eq(result, np.empty(x.shape, dtype=bool))
