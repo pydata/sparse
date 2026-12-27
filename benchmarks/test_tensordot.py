@@ -66,3 +66,15 @@ def test_tensordot(benchmark, return_type, tensordot_args):
     @benchmark
     def bench():
         sparse.tensordot(left_tensor, right_tensor, axes=([0, left_index], [0, right_index]), return_type=return_type)
+
+
+@pytest.mark.parametrize("fmt", ["coo", "gcxs"])
+@pytest.mark.parametrize("size", [1024, 16384])
+def test_sparse_banded_matmul(benchmark, fmt, size):
+    # Fixed bandwidth keeps the number of products per row bounded as size grows.
+    a = (sparse.eye(size, k=-1) + sparse.eye(size) + sparse.eye(size, k=1)).asformat(fmt)
+    a @ a  # Compile before measuring.
+
+    @benchmark
+    def bench():
+        a @ a

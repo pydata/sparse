@@ -678,7 +678,7 @@ def _dot_csr_csr_type(dt1, dt2):
         for i in range(n_row):
             head = -2
             length = 0
-            next_[:] = -1
+            # The traversal below resets every touched column before the next row.
             for j, av in zip(  # noqa: B905
                 a_indices[a_indptr[i] : a_indptr[i + 1]],
                 a_data[a_indptr[i] : a_indptr[i + 1]],
@@ -944,7 +944,7 @@ def _dot_coo_coo_type(dt1, dt2):
         for i in range(n_row):
             head = -2
             length = 0
-            next_[:] = -1
+            # The traversal below resets every touched column before the next row.
             for j, av in zip(  # noqa: B905
                 a_coords[1, a_indptr[i] : a_indptr[i + 1]],
                 a_data[a_indptr[i] : a_indptr[i + 1]],

@@ -125,6 +125,17 @@ def test_coo_dense_matmul_accumulation_order(dtype):
     assert_eq(a @ b, np.zeros((2, 8), dtype=dtype))
 
 
+@pytest.mark.parametrize("fmt", ["coo", "gcxs"])
+def test_sparse_matmul_reused_columns(fmt):
+    # Column 0 cancels in the first row and is reused after an empty row.
+    a = np.array([[1, 1, 0], [0, 0, 0], [0, 1, 1], [1, 0, 0]])
+    b = np.array([[2, 0, 3, 0, 0], [-2, 0, 0, 0, 4], [1, 0, 5, 0, 0]])
+    sa = COO.from_numpy(a).asformat(fmt)
+    sb = COO.from_numpy(b).asformat(fmt)
+
+    assert_eq(sa @ sb, a @ b)
+
+
 @pytest.mark.parametrize("a_shape, b_shape", [((0, 3), (3, 0)), ((2, 3), (3, 0))])
 @pytest.mark.parametrize("compressed_axes", [(0,), (1,)])
 def test_matmul_GCXS_no_output_columns(a_shape, b_shape, compressed_axes):
