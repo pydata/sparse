@@ -19,6 +19,7 @@ from .._utils import (
     check_compressed_axes,
     check_fill_value,
     equivalent,
+    get_out_dtype,
     normalize_axis,
 )
 from .convert import _1d_reshape, _transpose, uncompress_dimension
@@ -425,7 +426,8 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
         x = self.change_compressed_axes(compressed_axes)
         idx = np.diff(x.indptr) != 0
         indptr = x.indptr[:-1][idx]
-        indices = (np.arange(x._compressed_shape[0], dtype=self.indptr.dtype))[idx]
+        # Recompressing along the unreduced axes can increase the number of rows.
+        indices = np.flatnonzero(idx).astype(get_out_dtype(x.indptr, idx.size), copy=False)
         data = method.reduceat(x.data, indptr, **kwargs)
         counts = x.indptr[1:][idx] - x.indptr[:-1][idx]
         arr_attrs = (x, compressed_axes, indices)

@@ -426,6 +426,16 @@ def test_upcast():
     assert sparse.stack((b, b)).indptr.dtype == np.uint16
 
 
+def test_reduction_upcasts_row_indices():
+    x = np.zeros((2, 17, 16), dtype=np.int64)
+    x[0, 0, 0] = 10
+    x[:, 16, 0] = [2, 3]
+    s = GCXS.from_coo(sparse.COO.from_numpy(x), compressed_axes=(0, 1), idx_dtype=np.uint8)
+
+    # The 34 input rows fit in uint8, but output rows 0 and 256 must stay distinct.
+    assert_eq(s.sum(axis=0), x.sum(axis=0))
+
+
 def test_from_coo():
     a = sparse.random((5, 5, 5), density=0.1, format="coo")
     b = GCXS(a)
