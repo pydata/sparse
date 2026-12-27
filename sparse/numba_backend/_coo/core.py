@@ -15,6 +15,8 @@ from numpy.lib.mixins import NDArrayOperatorsMixin
 from .._sparse_array import SparseArray
 from .._umath import broadcast_to
 from .._utils import (
+    _as_native_byteorder,
+    _native_fill_value,
     _zero_of_dtype,
     can_store,
     check_fill_value,
@@ -40,6 +42,7 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
     data : numpy.ndarray (COO.nnz,)
         An array of Values. A scalar can also be supplied if the data is the same across
         all coordinates. If not given, defers to [`sparse.as_coo`][].
+        Values are stored in native byte order; non-native input data is copied.
     shape : tuple[int] (COO.ndim,)
         The shape of the array.
     has_duplicates : bool, optional
@@ -244,6 +247,7 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
         fill_value=None,
         idx_dtype=None,
     ):
+        fill_value = _native_fill_value(fill_value)
         if isinstance(coords, COO):
             self._make_shallow_copy_of(coords)
             if data is not None or shape is not None:
@@ -263,7 +267,7 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
                 self.enable_caching()
             return
 
-        self.data = np.asarray(data)
+        self.data = _as_native_byteorder(np.asarray(data))
         self.coords = np.asarray(coords)
 
         if self.coords.ndim == 1:
@@ -293,7 +297,9 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
         if idx_dtype:
             if not can_store(idx_dtype, max(shape)):
                 raise ValueError(f"cannot cast array with shape {shape} to dtype {idx_dtype}.")
-            self.coords = self.coords.astype(idx_dtype)
+            self.coords = self.coords.astype(np.dtype(idx_dtype).newbyteorder("="))
+        else:
+            self.coords = _as_native_byteorder(self.coords)
 
         if self.shape:
             if len(self.data) != self.coords.shape[1]:
