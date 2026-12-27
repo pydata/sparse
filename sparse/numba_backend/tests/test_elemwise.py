@@ -125,6 +125,30 @@ def test_elemwise_unsupported(format):
     assert sparse.elemwise(operator.add, s1, x2) is NotImplemented
 
 
+@pytest.mark.parametrize(
+    "func, args",
+    [
+        (np.modf, ()),
+        (np.frexp, ()),
+        (np.divmod, (3.0,)),
+        (divmod, (2.0,)),
+    ],
+)
+@pytest.mark.parametrize("format", [COO, GCXS])
+def test_elemwise_multiple_outputs(func, args, format):
+    s = sparse.random((2, 3, 4), density=0.5, format=format, data_rvs=lambda n: np.linspace(-5, 5, n))
+    x = s.todense()
+
+    actual = func(s, *args)
+    expected = func(x, *args)
+
+    assert isinstance(actual, tuple)
+    assert len(actual) == len(expected)
+    for a, e in zip(actual, expected, strict=True):
+        assert isinstance(a, format)
+        assert_eq(a, e)
+
+
 @pytest.mark.parametrize("format", [COO, GCXS, DOK])
 def test_elemwise_mixed_broadcast(format, rng):
     s1 = sparse.random((2, 3, 4), density=0.5, format=format)
@@ -247,6 +271,13 @@ def test_broadcast_to(shape1, shape2):
     x = a.todense()
 
     assert_eq(np.broadcast_to(x, shape2), a.broadcast_to(shape2))
+
+
+@pytest.mark.parametrize("shape, target", [((2, 3), (3,)), ((1, 3), (3,)), ((1,), ())])
+def test_broadcast_to_fewer_dimensions(shape, target):
+    a = sparse.zeros(shape)
+    with pytest.raises(ValueError, match="could not be broadcast"):
+        sparse.broadcast_to(a, target)
 
 
 @pytest.mark.parametrize(
@@ -411,6 +442,16 @@ def test_nonzero_outout_fv_ufunc(func, format):
     assert isinstance(fs, format)
 
     assert_eq(f, fs)
+
+
+@pytest.mark.parametrize("shape", [(2, 3), (1, 3), (2, 1, 3)])
+def test_elemwise_gcxs_1d_broadcasts_with_dense(shape):
+    x = np.array([1, 0, 2])
+    y = np.arange(np.prod(shape)).reshape(shape)
+    s = GCXS.from_numpy(x)
+
+    assert_eq(s * y, x * y)
+    assert_eq(y * s, y * x)
 
 
 @pytest.mark.parametrize(
@@ -711,6 +752,52 @@ def test_nanmean_regression(dtype):
     assert_eq(array, sparray)
 
 
+@pytest.mark.parametrize("func", [sparse.isposinf, sparse.isneginf, np.isposinf, np.isneginf])
+@pytest.mark.parametrize("format", [COO, GCXS, DOK])
+def test_signed_inf_out(func, format):
+    dense = np.array([[np.inf, -np.inf, 0.0], [np.nan, 1.0, np.inf]])
+    x = COO.from_numpy(dense, fill_value=np.inf)
+    kwargs = {"compressed_axes": (1,)} if format is GCXS else {}
+    out = sparse.zeros(x.shape, dtype=np.int16, format=format, **kwargs)
+    reference = getattr(np, func.__name__)
+    expected = reference(dense, out=np.empty_like(dense, dtype=out.dtype))
+
+    assert_eq(func(x), reference(dense))
+    assert func(x, out=out) is out
+    assert_eq(out, expected)
+    assert_eq(x, dense)
+    if format is GCXS:
+        assert out.compressed_axes == (1,)
+
+
+@pytest.mark.parametrize("func", [np.isposinf, np.isneginf])
+def test_signed_inf_inplace(func):
+    dense = np.array([np.inf, -np.inf, np.nan, 0.0])
+    x = COO.from_numpy(dense, fill_value=-np.inf)
+    assert func(x, out=x) is x
+    assert_eq(x, func(dense, out=dense))
+
+
+@pytest.mark.parametrize("dtype", [np.dtype(np.int16).newbyteorder("S"), "U5", object])
+def test_signed_inf_out_dtype(dtype):
+    dense = np.array([np.inf, -np.inf, 0.0])
+    x = COO.from_numpy(dense, fill_value=np.inf)
+    out = sparse.zeros(x.shape, dtype=dtype)
+    expected = np.isposinf(dense, out=np.empty_like(dense, dtype=dtype))
+
+    assert sparse.isposinf(x, out=out) is out
+    assert out.dtype == expected.dtype
+    np.testing.assert_array_equal(out.todense(), expected)
+
+
+def test_signed_inf_invalid_out():
+    x = sparse.zeros((2, 3))
+    with pytest.raises(ValueError, match="non-broadcastable output operand"):
+        sparse.isposinf(x, out=sparse.zeros((2, 1)))
+    with pytest.raises(TypeError, match="sparse array"):
+        sparse.isneginf(x, out=np.empty(x.shape))
+
+
 # Regression test for gh-580
 @pytest.mark.filterwarnings("error")
 def test_no_deprecation_warning():
@@ -724,3 +811,174 @@ def test_no_out_upcast():
     a = sparse.COO([[0, 1], [0, 1]], [1, 1], shape=(2, 2))
     with pytest.raises(TypeError):
         a *= 0.5
+
+
+@pytest.mark.parametrize("arity", [2, 3])
+@pytest.mark.parametrize("reuse", [0, -1])
+@pytest.mark.parametrize("readonly", [False, True])
+def test_elemwise_aligned_callable_preserves_inputs(arity, reuse, readonly):
+    arrays = [COO([[0, 1]], [2.0 * i + 1, 2.0 * i + 2], shape=(3,)) for i in range(arity)]
+    expected_inputs = [array.todense() for array in arrays]
+    if readonly:
+        for array in arrays:
+            array.data.flags.writeable = False
+
+    def add_reusing_operand(*operands, dtype=None):
+        if any(np.shape(arg) != np.shape(operands[0]) for arg in operands[1:]):
+            return sum(operands)
+        index = reuse % len(operands)
+        result = operands[index]
+        for i, arg in enumerate(operands):
+            if i != index:
+                result[...] += arg
+        return result
+
+    result = sparse.elemwise(add_reusing_operand, *arrays)
+
+    np.testing.assert_array_equal(result.todense(), sum(expected_inputs))
+    for array, expected in zip(arrays, expected_inputs, strict=True):
+        np.testing.assert_array_equal(array.todense(), expected)
+
+
+@pytest.mark.parametrize("arg", [2, np.float64(2), np.array(2), np.array([2]), np.array([[2]])])
+def test_elemwise_dense_operand_large_shape(arg):
+    # The logical COO shape is indexable, but a dense broadcast view of that
+    # shape would exceed NumPy's byte-size limit even without allocating it.
+    shape = (2_000_000_000, 2_000_000_000)
+    array = COO([[0, 1], [0, 1]], [3.0, 4.0], shape=shape)
+    result = array * arg
+    assert result.shape == shape
+    np.testing.assert_array_equal(result.coords, array.coords)
+    np.testing.assert_array_equal(result.data, [6.0, 8.0])
+    assert result.fill_value == 0
+
+    # Different supports exercise the general coordinate-matching route.
+    condition = COO([[0], [0]], [True], shape=shape)
+    result = sparse.where(condition, array, arg)
+    assert result.shape == shape
+    np.testing.assert_array_equal(result.coords, [[0], [0]])
+    np.testing.assert_array_equal(result.data, [3.0])
+    assert result.fill_value == 2
+
+    # Three distinct nonempty supports select the bounded coordinate-union
+    # route, which must not form a full logical dense broadcast view either.
+    second = COO([[1], [2]], [5.0], shape=shape)
+    third = COO([[2], [3]], [7.0], shape=shape)
+    result = sparse.elemwise(lambda a, b, c, scale: (a + b + c) * scale, array, second, third, arg)
+    assert result.shape == shape
+    np.testing.assert_array_equal(result.coords, [[0, 1, 1, 2], [0, 1, 2, 3]])
+    np.testing.assert_array_equal(result.data, [6.0, 8.0, 10.0, 14.0])
+    assert result.fill_value == 0
+
+    # A dtype-aware callable can return its dense operand directly. That
+    # operand must have one value per stored coordinate, including when it
+    # comes from a scalar or singleton array. Exercise all three routes.
+    def project_dense(*operands, dtype=None):
+        return np.asarray(operands[-1])
+
+    for sparse_operands in [(array,), (array, second), (array, second, third)]:
+        result = sparse.elemwise(project_dense, *sparse_operands, arg)
+        assert result.shape == shape
+        assert result.nnz == 0
+        assert result.fill_value == 2
+        assert result.dtype == np.asarray(arg).dtype
+
+
+def test_elemwise_union_rejects_index_overflow():
+    from sparse.numba_backend._umath import _Elemwise
+
+    # A logical shape may exceed intp's range without allocating dense storage.
+    # The union shortcut must decline before flattening such coordinates.
+    shape = (2**32, 2**32)
+    arrays = [COO([[0], [i]], [i + 1], shape=shape, sorted=True, has_duplicates=False) for i in range(3)]
+    evaluator = _Elemwise(lambda a, b, c: a + b + c, *arrays)
+    assert evaluator.shape == shape
+    assert evaluator._get_union_coords_data() is None
+
+
+@pytest.mark.parametrize("format", [COO, GCXS, DOK])
+@pytest.mark.parametrize("position", range(4))
+def test_elemwise_union_includes_empty_constant_operand(format, position):
+    dense = [np.zeros((3, 4), dtype=np.int64) for _ in range(3)]
+    for i, array in enumerate(dense):
+        array[i, i] = 3 * (i + 1)
+    operands = [format.from_numpy(array) for array in dense]
+    constant = COO(np.empty((2, 0), dtype=np.intp), np.empty(0, dtype=np.int64), shape=(3, 4), fill_value=2)
+    operands.insert(position, constant.asformat(format))
+    expected = sum(dense) + 2
+    result = sparse.elemwise(lambda a, b, c, d: a + b + c + d, *operands)
+    assert isinstance(result, format)
+    assert result.fill_value == 2
+    np.testing.assert_array_equal(result.todense(), expected)
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_elemwise_union_spans_multiple_evaluation_blocks(cancel):
+    size = 2**16 + 5
+    coordinates = np.arange(size, dtype=np.intp)[None, :]
+    first = COO(coordinates, np.ones(size, dtype=np.int64), shape=(size,), sorted=True, has_duplicates=False)
+    second = COO([[0]], [-3 if cancel else 2], shape=(size,))
+    third = COO([[size - 1]], [2], shape=(size,))
+    result = sparse.elemwise(lambda a, b, c: a + b + c, first, second, third)
+    expected = np.ones(size, dtype=np.int64)
+    expected[0] += -3 if cancel else 2
+    expected[-1] += 2
+    np.testing.assert_array_equal(result.todense(), expected)
+    np.testing.assert_array_equal(result.coords, coordinates)
+    assert result.fill_value == 0
+
+
+def test_elemwise_union_prunes_cancelled_final_block():
+    size = 2**16 + 1
+    first = COO(np.arange(size)[None, :], np.ones(size, dtype=np.int64), shape=(size,))
+    second = COO([[0]], [2], shape=(size,))
+    third = COO([[size - 1]], [-1], shape=(size,))
+    result = sparse.elemwise(lambda a, b, c: a + b + c, first, second, third)
+    assert result.nnz == size - 1
+    np.testing.assert_array_equal(result.coords, np.arange(size - 1)[None, :])
+    np.testing.assert_array_equal(result.data, np.r_[3, np.ones(size - 2, dtype=np.int64)])
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs", "dok"])
+@pytest.mark.parametrize("func", [operator.eq, operator.ne, operator.gt, operator.ge, operator.lt, operator.le])
+def test_elemwise_python_scalar_compares_in_array_dtype(format, func):
+    x = np.array([0.1, 0, 0.7], dtype=np.float32)
+    s = sparse.COO.from_numpy(x).asformat(format)
+
+    assert_eq(func(s, 0.1), func(x, 0.1))
+
+
+def test_elemwise_python_int_keeps_uint64_exact():
+    x = np.array([0, 2**53 + 1, 2**64 - 2], dtype=np.uint64)
+    s = COO.from_numpy(x)
+
+    assert_eq(s * 1, x * 1)
+    assert_eq(s & 1, x & 1)
+
+
+@pytest.mark.parametrize("func, scalar", [(operator.eq, 300), (operator.gt, -1)])
+def test_elemwise_python_int_out_of_dtype_range(func, scalar):
+    x = np.array([0, 1, 3], dtype=np.uint8)
+    s = COO.from_numpy(x)
+
+    assert_eq(func(s, scalar), func(x, scalar))
+
+
+@pytest.mark.parametrize("func", [operator.eq, lambda x, y: x == y, lambda x, y: x + y > 1])
+@pytest.mark.parametrize("scalar", [True, 0.1, 1])
+def test_elemwise_python_scalar_with_any_callable(func, scalar):
+    x = np.array([0.1, 0, 0.9, 1], dtype=np.float32)
+
+    assert_eq(sparse.elemwise(func, COO.from_numpy(x), scalar), func(x, scalar))
+
+
+def test_elemwise_callable_reusing_operand_with_python_scalar():
+    def add(x, y):
+        if np.shape(x) != np.shape(y):
+            return x + y
+        y[...] += x
+        return y
+
+    x = np.array([0, 1.0, 2.0])
+
+    assert_eq(sparse.elemwise(add, COO.from_numpy(x), 2.5), x + 2.5)
