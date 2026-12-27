@@ -667,6 +667,12 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
 
         return DOK.from_coo(self.to_coo().reshape(shape))
 
+    def isinf(self):
+        return np.isinf(self).asformat("dok")
+
+    def isnan(self):
+        return np.isnan(self).asformat("dok")
+
     def copy(self, deep=True):
         """Return a copy of the array.
 
