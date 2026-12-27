@@ -339,6 +339,35 @@ def test_slicing_errors(index):
         s[index]
 
 
+@pytest.mark.parametrize("shape", [(2, 3), (2, 3, 4), (0, 3)])
+@pytest.mark.parametrize("operation", ["reshape", "transpose"])
+def test_gcxs_identity_compressed_axes(shape, operation):
+    dense = np.arange(np.prod(shape)).reshape(shape)
+    x = GCXS.from_numpy(dense, compressed_axes=(0,), fill_value=1)
+    if operation == "reshape":
+        result = x.reshape(shape, compressed_axes=(1,))
+    else:
+        result = x.transpose(tuple(range(x.ndim)), compressed_axes=(1,))
+
+    assert result.compressed_axes == (1,)
+    assert result.fill_value == 1
+    assert_eq(result, dense)
+    assert x.compressed_axes == (0,)
+
+
+@pytest.mark.parametrize("compressed_axes", [(0,), (1,)])
+def test_gcxs_transpose_compressed_axes(compressed_axes):
+    dense = np.array([[1, 0, 1], [2, 1, 3]])
+    x = GCXS.from_numpy(dense, compressed_axes=(0,), fill_value=1)
+    result = x.transpose(compressed_axes=compressed_axes)
+
+    assert result.compressed_axes == compressed_axes
+    assert result.fill_value == 1
+    assert_eq(result, dense.T)
+    if compressed_axes == (1,):
+        assert np.shares_memory(result.data, x.data)
+
+
 def test_change_compressed_axes():
     coo = sparse.random((3, 4, 5), density=0.5)
     s = GCXS.from_coo(coo, compressed_axes=(0, 1))

@@ -688,8 +688,8 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
         shape : tuple[int]
             The desired shape of the output array.
         compressed_axes : Iterable[int], optional
-            The axes to compress to store the array. Finds the most efficient storage
-            by default.
+            Axes to compress in the result. If the shape is unchanged, the
+            current layout is kept unless different axes are requested.
 
         Returns
         -------
@@ -715,7 +715,7 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
             shape = tuple([d if d != -1 else extra for d in shape])
 
         if self.shape == shape:
-            return self
+            return self if compressed_axes is None else self.change_compressed_axes(compressed_axes)
 
         if self.size != reduce(operator.mul, shape, 1):
             raise ValueError(f"cannot reshape array of size {self.size} into shape {shape}")
@@ -755,8 +755,9 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
             The new order of the axes compared to the previous one. Reverses the axes
             by default.
         compressed_axes : Iterable[int], optional
-            The axes to compress to store the array. Finds the most efficient storage
-            by default.
+            Axes to compress in the result, numbered after transposition.
+            For a 2-D array, the default swaps the compressed axis and
+            reuses the original storage.
 
         Returns
         -------
@@ -783,10 +784,11 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
         axes = tuple(axes)
 
         if axes == tuple(range(self.ndim)):
-            return self
+            return self if compressed_axes is None else self.change_compressed_axes(compressed_axes)
 
         if self.ndim == 2:
-            return self._2d_transpose()
+            result = self._2d_transpose()
+            return result if compressed_axes is None else result.change_compressed_axes(compressed_axes)
 
         shape = tuple(self.shape[ax] for ax in axes)
 
