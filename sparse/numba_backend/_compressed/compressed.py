@@ -12,6 +12,7 @@ from .._coo.core import COO
 from .._sparse_array import SparseArray
 from .._utils import (
     _as_native_byteorder,
+    _native_fill_value,
     _zero_of_dtype,
     can_store,
     check_compressed_axes,
@@ -178,6 +179,11 @@ class GCXS(SparseArray, NDArrayOperatorsMixin):
             raise ValueError("data must be a scalar or 1-dimensional.")
 
         self.data = _as_native_byteorder(self.data)
+        if isinstance(self.indices, np.ndarray):
+            self.indices = _as_native_byteorder(self.indices)
+        if isinstance(self.indptr, np.ndarray):
+            self.indptr = _as_native_byteorder(self.indptr)
+        fill_value = _native_fill_value(fill_value)
         self.shape = shape
         self._compressed_axes = tuple(compressed_axes) if isinstance(compressed_axes, Iterable) else None
         self.fill_value = _zero_of_dtype(self.data.dtype) if fill_value is None else self.data.dtype.type(fill_value)

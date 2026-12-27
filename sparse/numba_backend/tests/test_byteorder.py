@@ -98,6 +98,7 @@ def test_constructor_structured_byte_order(format, byteorder):
     assert result.dtype == dtype.newbyteorder("=")
     assert (result.data is data) == (dtype == dtype.newbyteorder("="))
     assert_equal(result.data, original)
+    assert result.fill_value.dtype == result.dtype
     expected = np.full((2, 2), fill, dtype=dtype.newbyteorder("="))
     expected[0, 1], expected[1, 0] = data
     assert_equal(result.todense(), expected)
@@ -170,3 +171,25 @@ def test_gcxs_check_dimension_before_byte_order():
             compressed_axes=(0,),
             fill_value="invalid",
         )
+
+
+@pytest.mark.parametrize("format", FORMATS)
+def test_constructor_non_native_indices_and_fill(format):
+    dtype = np.dtype("i4").newbyteorder("S")
+    data = np.asarray([2, 3], dtype=dtype)
+    fill = np.asarray(1, dtype=dtype)
+    if format is sparse.COO:
+        coords = np.asarray([[0, 1], [1, 0]], dtype=dtype)
+        result = format(coords, data, shape=(2, 2), fill_value=fill)
+        assert format(coords, data, shape=(2, 2), idx_dtype=dtype).coords.dtype.isnative
+        assert result.coords.dtype.isnative
+        assert_equal(result.coords, coords)
+    else:
+        indices = np.asarray([1, 0], dtype=dtype)
+        indptr = np.asarray([0, 1, 2], dtype=dtype)
+        result = format((data, indices, indptr), shape=(2, 2), fill_value=fill)
+        assert result.indices.dtype.isnative and result.indptr.dtype.isnative
+        assert_equal(result.indices, indices)
+        assert_equal(result.indptr, indptr)
+    assert result.fill_value.dtype.isnative
+    assert_equal(result.fill_value, 1)

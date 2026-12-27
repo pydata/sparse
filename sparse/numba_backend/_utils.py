@@ -90,6 +90,13 @@ def _as_native_byteorder(x):
     return x.astype(x.dtype.newbyteorder("="), casting="equiv", copy=False)
 
 
+def _native_fill_value(value):
+    # np.void(value) preserves the byte order of nested fields.
+    if isinstance(value, np.void) and value.dtype.fields is not None:
+        return _as_native_byteorder(np.asarray(value))[()]
+    return value
+
+
 def _zero_of_dtype(dtype):
     """
     Creates a ()-shaped 0-dimensional zero array of a given dtype.
