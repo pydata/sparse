@@ -96,6 +96,56 @@ def test_reductions_float16(random_sparse, reduction, kwargs, axis):
     assert_eq(xx, yy, atol=1e-2)
 
 
+@pytest.mark.parametrize("reduction", ["sum", "prod", "mean", "var", "std"])
+@pytest.mark.parametrize("dtype", [np.int8, np.uint8, np.int16, np.uint16])
+@pytest.mark.parametrize("fill_value", [0, 2])
+@pytest.mark.parametrize("axis", [None, 0, 1])
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+def test_small_integer_reduction_fill_value(reduction, dtype, fill_value, axis, format):
+    # Neither the length of a row nor its sum fits in the dtype of the array.
+    # The last row has no stored values, so its result is the fill value.
+    x = np.full((2, np.iinfo(dtype).max + 1), fill_value, dtype=dtype)
+    x[0, 1] = 5
+    s = COO.from_numpy(x, fill_value=dtype(fill_value)).asformat(format)
+
+    expected = getattr(x, reduction)(axis=axis)
+    actual = getattr(s, reduction)(axis=axis)
+
+    assert actual.dtype == expected.dtype
+    np.testing.assert_allclose(actual.todense(), expected)
+
+
+@pytest.mark.parametrize("reduction", ["sum", "prod"])
+@pytest.mark.parametrize(
+    "dtype,fill_value,result_dtype",
+    [(np.int8, -1, np.uint64), (np.uint64, 3, None), (np.int64, 2, object), (object, 2, None)],
+)
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+def test_reduction_fill_value_result_dtype(reduction, dtype, fill_value, result_dtype, format):
+    x = np.full((2, 51), fill_value, dtype=dtype)
+    s = COO.from_numpy(x, fill_value=x[0, 0]).asformat(format)
+
+    expected = getattr(x, reduction)(axis=1, dtype=result_dtype)
+    actual = getattr(s, reduction)(axis=1, dtype=result_dtype)
+
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual.todense(), expected)
+
+
+@pytest.mark.parametrize("dtype", [np.int8, np.uint8, np.float16])
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+def test_sum_dtype_fill_value(dtype, format):
+    x = np.zeros((2, 70000), dtype=dtype)
+    x[0, 1] = 5
+    s = COO.from_numpy(x).asformat(format)
+
+    expected = x.sum(axis=1, dtype=dtype)
+    actual = s.sum(axis=1, dtype=dtype)
+
+    assert actual.dtype == expected.dtype
+    np.testing.assert_array_equal(actual.todense(), expected)
+
+
 @pytest.mark.parametrize("reduction,kwargs", [("any", {}), ("all", {})])
 @pytest.mark.parametrize("axis", [None, 0, 1, 2, (0, 2), -3, (1, -1)])
 @pytest.mark.parametrize("keepdims", [True, False])
