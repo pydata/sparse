@@ -639,6 +639,8 @@ def _dot_dtype(dt1, dt2):
 
 @_memoize_dtype
 def _dot_csr_csr_type(dt1, dt2):
+    from ._compressed.convert import is_sorted
+
     dtr = _dot_dtype(dt1, dt2)
 
     @numba.jit(
@@ -693,26 +695,28 @@ def _dot_csr_csr_type(dt1, dt2):
                         head = k
                         length += 1
 
-            for _ in range(length):
-                if next_[head] != -1:
-                    indices[nnz] = head
-                    data[nnz] = sums[head]
-                    nnz += 1
+            # GCXS indexing uses binary search. The linked list is in reverse
+            # discovery order, which need not be sorted even for a full row.
+            row = indices[nnz : nnz + length]
+            if length == n_col:
+                for k in range(length):
+                    row[k] = k
+            else:
+                for p in range(length - 1, -1, -1):
+                    row[p] = head
+                    head = next_[head]
+                if not is_sorted(row):
+                    row.sort()
 
-                temp = head
-                head = next_[head]
-
-                next_[temp] = -1
-                sums[temp] = 0
+            # Gather after ordering the columns so values stay paired with them.
+            for k in row:
+                data[nnz] = sums[k]
+                nnz += 1
+                next_[k] = -1
+                sums[k] = 0
 
             indptr[i + 1] = nnz
 
-        if n_col > 0 and len(indices) == (n_col * n_row):
-            for i in range(len(indices) // n_col):
-                j = n_col * i
-                k = n_col * (1 + i)
-                data[j:k] = data[j:k][::-1]
-                indices[j:k] = indices[j:k][::-1]
         return data, indices, indptr
 
     return _dot_csr_csr

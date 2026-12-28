@@ -136,6 +136,27 @@ def test_matmul_GCXS_no_output_columns(a_shape, b_shape, compressed_axes):
     assert_eq(sa @ sb, a @ b)
 
 
+@pytest.mark.parametrize("compressed_axes", [(0,), (1,)])
+@pytest.mark.parametrize("full", [False, True])
+def test_matmul_GCXS_index_order(compressed_axes, full):
+    # The first row discovers columns 1, 2, then 0. Reversing discovery
+    # order is insufficient even when every output position is touched.
+    a = np.array([[1, 2], [3, 1]])
+    b = np.array([[0, 3, 4], [2, 0, 1]])
+    if not full:
+        # Include a cancellation, an empty row and an untouched column.
+        a = np.array([[1, 2], [1, -4], [0, 0]])
+        b = np.pad(b, ((0, 0), (0, 1)))
+    if compressed_axes == (1,):
+        a, b = b.T, a.T
+
+    result = GCXS.from_numpy(a, compressed_axes=compressed_axes) @ GCXS.from_numpy(b, compressed_axes=compressed_axes)
+    expected = a @ b
+    assert_eq(result, expected)
+    for i, j in np.ndindex(expected.shape):
+        assert result[i, j] == expected[i, j]
+
+
 @pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint8, np.int32, np.float32])
 @pytest.mark.parametrize("func, np_func", [(sparse.dot, np.dot), (sparse.matmul, np.matmul)])
 def test_vector_dot_dtype(dtype, func, np_func):
