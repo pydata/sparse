@@ -2816,3 +2816,14 @@ def test_nanreduce_array_identity_broadcasts_replacements(axis):
     if isinstance(result, sparse.SparseArray):
         result = result.todense()
     np.testing.assert_array_equal(result, expected)
+
+
+@pytest.mark.parametrize("order", [[0, 1, 2, 3], [2, 0, 3, 1]])
+def test_constructor_duplicate_positions(order):
+    coords = np.array([[0, 0, 0, 1], [1, 1, 2, 0]], dtype=np.uint8)
+    data = np.array([2, 3, 4, 5], dtype=np.int16)
+    a = COO(coords[:, order], data[order], shape=(2, 3))
+    np.testing.assert_array_equal(a.coords, coords[:, [0, 2, 3]])
+    np.testing.assert_array_equal(a.data, [5, 4, 5])
+    assert a.coords.dtype == coords.dtype
+    assert a.data.dtype == data.dtype

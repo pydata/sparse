@@ -5,7 +5,23 @@ import sparse
 
 import pytest
 
+import numpy as np
+
 DENSITY = 0.01
+
+
+@pytest.mark.parametrize("nnz", [32, 30_000])
+@pytest.mark.parametrize("shuffle", [False, True])
+def test_coo_from_coords(benchmark, rng, nnz, shuffle):
+    positions = np.arange(nnz)
+    if shuffle:
+        rng.shuffle(positions)
+    coords = np.array(divmod(positions, 200))
+    data = rng.random(nnz)
+
+    @benchmark
+    def bench():
+        sparse.COO(coords, data, shape=(200, 200))
 
 
 def format_id(format):
