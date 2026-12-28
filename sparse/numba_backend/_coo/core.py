@@ -320,11 +320,10 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
                 stacklevel=1,
             )
 
-        if not sorted:
-            self._sort_indices()
+        linear = None if sorted else self._sort_indices()
 
         if has_duplicates:
-            self._sum_duplicates()
+            self._sum_duplicates(linear)
 
         if prune:
             self._prune()
@@ -1377,14 +1376,14 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
     def _sort_indices(self):
         """
         Sorts the :obj:`COO.coords` attribute. Also sorts the data in
-        :obj:`COO.data` to match.
+        :obj:`COO.data` to match. Returns the sorted linear positions.
 
         Examples
         --------
         >>> coords = np.array([[1, 2, 0]], dtype=np.uint8)
         >>> data = np.array([4, 1, 3], dtype=np.uint8)
         >>> s = COO(coords, data, shape=(3,))
-        >>> s._sort_indices()
+        >>> _ = s._sort_indices()
         >>> s.coords  # doctest: +NORMALIZE_WHITESPACE
         array([[0, 1, 2]], dtype=uint8)
         >>> s.data  # doctest: +NORMALIZE_WHITESPACE
@@ -1392,14 +1391,16 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
         """
         linear = self.linear_loc()
 
-        if (np.diff(linear) >= 0).all():  # already sorted
-            return
+        if (linear[1:] >= linear[:-1]).all():  # already sorted
+            return linear
 
         order = np.argsort(linear, kind="mergesort")
         self.coords = self.coords[:, order]
         self.data = self.data[order]
 
-    def _sum_duplicates(self):
+        return linear[order]
+
+    def _sum_duplicates(self, linear=None):
         """
         Sums data corresponding to duplicates in :obj:`COO.coords`.
 
@@ -1420,8 +1421,9 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
         """
         # Inspired by scipy/sparse/coo.py::sum_duplicates
         # See https://github.com/scipy/scipy/blob/main/LICENSE.txt
-        linear = self.linear_loc()
-        unique_mask = np.diff(linear) != 0
+        if linear is None:
+            linear = self.linear_loc()
+        unique_mask = linear[1:] != linear[:-1]
 
         if unique_mask.sum() == len(unique_mask):  # already unique
             return
