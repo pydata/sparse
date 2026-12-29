@@ -486,6 +486,17 @@ def test_setitem_sparse_value_error():
     assert s.nnz == 0
 
 
+def test_setitem_sparse_value_cast_error_leaves_data_unchanged():
+    x = np.arange(5)
+    s = DOK.from_numpy(x)
+    value = sparse.COO.from_numpy(np.array([1.0, np.nan, 0.0]))
+
+    with np.errstate(invalid="raise"), pytest.raises(FloatingPointError):
+        s[1:4] = value
+
+    assert_eq(x, s)
+
+
 def test_setitem_sparse_value_fancy_index(monkeypatch):
     s = sparse.DOK((4, 4))
     s[0, 1] = 5
