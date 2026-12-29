@@ -7,6 +7,7 @@ from operator import index, mul
 
 import numba
 from numba import literal_unroll
+from numba.cpython.unsafe.numbers import trailing_zeros
 
 import numpy as np
 
@@ -637,6 +638,28 @@ def _dot_dtype(dt1, dt2):
     return (np.zeros((), dtype=dt1) * np.zeros((), dtype=dt2)).dtype
 
 
+@numba.njit(nogil=True)
+def _sort_row_indices(row, bitmap):  # pragma: no cover
+    # Columns are unique. Scan at most one word per entry, falling back
+    # to sorting for rows too sparse to justify scanning the bitmap.
+    # trailing_zeros is a JIT-only intrinsic.
+    if numba.config.DISABLE_JIT or len(bitmap) > len(row):
+        row.sort()
+        return
+
+    one = np.uint64(1)
+    for k in row:
+        bitmap[k // 64] |= one << np.uint64(k % 64)
+
+    pos = 0
+    for i, word in enumerate(bitmap):
+        while word:
+            row[pos] = i * 64 + np.intp(trailing_zeros(word))
+            pos += 1
+            word &= word - one  # Clear the lowest set bit.
+        bitmap[i] = 0
+
+
 @_memoize_dtype
 def _dot_csr_csr_type(dt1, dt2):
     from ._compressed.convert import is_sorted
@@ -675,6 +698,7 @@ def _dot_csr_csr_type(dt1, dt2):
         data = np.empty(nnz, dtype=dtr)
         next_ = np.full(n_col, -1)
         sums = np.zeros(n_col, dtype=dtr)
+        bitmap = np.zeros((n_col + 63) // 64, dtype=np.uint64)
         nnz = 0
 
         for i in range(n_row):
@@ -706,7 +730,7 @@ def _dot_csr_csr_type(dt1, dt2):
                     row[p] = head
                     head = next_[head]
                 if not is_sorted(row):
-                    row.sort()
+                    _sort_row_indices(row, bitmap)
 
             # Gather after ordering the columns so values stay paired with them.
             for k in row:

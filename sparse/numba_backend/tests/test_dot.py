@@ -157,6 +157,26 @@ def test_matmul_GCXS_index_order(compressed_axes, full):
         assert result[i, j] == expected[i, j]
 
 
+@pytest.mark.parametrize("compressed_axes", [(0,), (1,)])
+@pytest.mark.parametrize("width", [129, 1024])
+def test_matmul_GCXS_disordered_columns(compressed_axes, width):
+    # Cross word boundaries with different sets of columns in successive
+    # rows. Extra empty columns exercise the very sparse sorting path.
+    a = np.array([[1, 2, 0], [1, 0, -1]])
+    b = np.zeros((3, width), dtype=int)
+    b[0, [64, 127]] = [3, 4]
+    b[1, [0, 63, 128]] = [5, 6, 7]
+    b[2, [1, 64]] = [8, 3]
+    if compressed_axes == (1,):
+        a, b = b.T, a.T
+
+    result = GCXS.from_numpy(a, compressed_axes=compressed_axes) @ GCXS.from_numpy(b, compressed_axes=compressed_axes)
+    expected = GCXS.from_numpy(a @ b, compressed_axes=compressed_axes)
+    np.testing.assert_array_equal(result.indptr, expected.indptr)
+    np.testing.assert_array_equal(result.indices, expected.indices)
+    np.testing.assert_array_equal(result.data, expected.data)
+
+
 @pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint8, np.int32, np.float32])
 @pytest.mark.parametrize("func, np_func", [(sparse.dot, np.dot), (sparse.matmul, np.matmul)])
 def test_vector_dot_dtype(dtype, func, np_func):
