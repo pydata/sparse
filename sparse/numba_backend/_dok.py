@@ -458,12 +458,13 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
                     data.pop(tuple(idx), None)
             return
 
-        for i in [i for i in data if all(j in r for j, r in zip(i, ranges, strict=True))]:
-            del data[i]
-
         values = value.data.astype(self.dtype)
         # Skip explicitly stored fill values.
         keep = ~equivalent(values, self.fill_value)
+
+        for i in [i for i in data if all(j in r for j, r in zip(i, ranges, strict=True))]:
+            del data[i]
+
         for coord, v in zip(value.coords.T[keep], values[keep], strict=True):
             for axis, c in zip(slice_axes, coord, strict=True):
                 idx[axis] = ranges[axis][c]
