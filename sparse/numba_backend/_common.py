@@ -998,6 +998,18 @@ def _dot_coo_ndarray_type(dt1, dt2):
             The output shape.
         """
         out = np.zeros(out_shape, dtype=dtr)
+
+        if array2.flags.f_contiguous and out_shape[1] >= 4:
+            # array2 is transposed; traverse contiguous output columns while
+            # preserving the accumulation order within each output element.
+            for didx1 in range(len(data1)):
+                row = coords1[0, didx1]
+                col = coords1[1, didx1]
+                value = data1[didx1]
+                for oidx2 in range(out_shape[1]):
+                    out[row, oidx2] += value * array2[oidx2, col]
+            return out
+
         didx1 = 0
 
         while didx1 < len(data1):
@@ -1318,8 +1330,12 @@ def _parse_einsum_input(operands):
             raise ValueError(f"Output character {char} did not appear in the input")
 
     # Make sure number operands is equivalent to the number of terms
-    if len(input_subscripts.split(",")) != len(operands):
+    terms = input_subscripts.split(",")
+    if len(terms) != len(operands):
         raise ValueError("Number of einsum subscripts must be equal to the number of operands.")
+    for i, (term, operand) in enumerate(zip(terms, operands, strict=True)):
+        if len(term) != operand.ndim:
+            raise ValueError(f"Expected {len(term)} dimensions for operand {i}, got {operand.ndim}.")
 
     return (input_subscripts, output_subscript, operands)
 
@@ -2002,7 +2018,7 @@ def moveaxis(a, source, destination):
 
 def pad(array, pad_width, mode="constant", **kwargs):
     """
-    Performs the equivalent of [`sparse.SparseArray`][]. Note that
+    Performs the equivalent of [`numpy.pad`][] for [`sparse.SparseArray`][]. Note that
     this function returns a new array instead of a view.
 
     Parameters
@@ -2818,7 +2834,8 @@ def broadcast_to(x, /, shape):
     x: array
         array to broadcast.
     shape: Tuple[int, ...]
-        array shape. Must be compatible with ``x``.
+        Target shape. It must have at least as many dimensions as ``x``
+        and be broadcast-compatible with it.
         If the array is incompatible with the specified shape, the function raises an exception.
 
     Returns
@@ -3154,8 +3171,8 @@ def repeat(a, repeats, axis: int | None = None):
         a = a.reshape(-1)
         axis = 0
         axis_is_none = True
-    if axis < 0:
-        axis = a.ndim + axis
+    else:
+        axis = normalize_axis(axis, a.ndim)
     axes[a.ndim - 1], axes[axis] = axes[axis], axes[a.ndim - 1]
     new_shape[axis] *= repeats
     a = expand_dims(a, axis=axis + 1)
@@ -3245,9 +3262,12 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
     x : SparseArray
         Input sparse arrays.
     n : int
-        The number of times values are differenced. Default: 1.
+        The number of times values are differenced. Must be non-negative.
+        If zero, the input is returned unchanged, ignoring prepend and append.
+        Default: 1.
     axis : int
         The axis along which the difference is taken. Default: -1.
+        For positive orders, the axis must be in the range ``[-x.ndim, x.ndim)``.
 
     Returns
     -------
@@ -3257,8 +3277,12 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
     if not isinstance(x, SparseArray):
         raise TypeError("`x` must be a SparseArray.")
 
-    if axis < 0:
-        axis = x.ndim + axis
+    if n == 0:
+        return x
+    if n < 0:
+        raise ValueError(f"order must be non-negative but got {n}")
+
+    axis = normalize_axis(axis, x.ndim)
     if prepend is not None:
         x = concatenate([prepend, x], axis=axis)
     if append is not None:

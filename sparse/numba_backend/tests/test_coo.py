@@ -2,6 +2,7 @@ import contextlib
 import operator
 import pickle
 import sys
+import warnings
 
 import sparse
 from sparse import COO, DOK
@@ -238,6 +239,30 @@ def test_all_nan_reduction_warning(reduction, axis):
 
     with pytest.warns(RuntimeWarning):
         getattr(sparse, reduction)(s, axis=axis)
+
+
+@pytest.mark.parametrize(
+    "input_dtype, dtype",
+    [("f4", None), ("c8", None), ("f8", "f4"), ("c16", "c8"), ("f8", None), ("c16", None)],
+)
+@pytest.mark.parametrize("axis", [None, 0, -1, ()])
+@pytest.mark.parametrize("keepdims", [False, True])
+@pytest.mark.parametrize("fill_value", [0, np.nan])
+def test_nanmean_output_dtype(input_dtype, dtype, axis, keepdims, fill_value):
+    x = np.array([[0, 1, np.nan], [2, np.nan, 3]], dtype=input_dtype)
+    if np.issubdtype(x.dtype, np.complexfloating):
+        x[1, 0] += 1j
+    s = COO.from_numpy(x, fill_value=fill_value)
+    s.data.flags.writeable = False
+    s.coords.flags.writeable = False
+
+    with np.errstate(invalid="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        expected = np.nanmean(x, axis=axis, keepdims=keepdims, dtype=dtype)
+        actual = sparse.nanmean(s, axis=axis, keepdims=keepdims, dtype=dtype)
+    assert actual.dtype == expected.dtype
+    assert_eq(expected, actual)
+    assert_eq(s, x)
 
 
 @pytest.mark.parametrize(
@@ -554,6 +579,142 @@ def test_advanced_indexing(index):
     assert_eq(x[index], s[index])
 
 
+@pytest.mark.parametrize("fill_value", [0, 7, np.nan])
+@pytest.mark.parametrize(
+    "index",
+    [
+        np.array([[1, 0], [-1, 1]]),
+        ([[0, 1]],),
+        (Ellipsis, np.array([[-1], [0]])),
+        (np.array([[1], [0]]), Ellipsis, None),
+        (np.array([[1], [0]]), np.array([2, 0, 2])),
+        (np.array([[1], [0]]), np.array([2]), slice(None, None, -1)),
+        (slice(None), np.array([[2], [0]]), np.array([3, 1, 3])),
+        (np.array([[1], [0]]), slice(None, None, -1), np.array([3, 1, 3])),
+        (None, np.array([[1], [0]]), None, np.array([2, 0, 2])),
+        (slice(None), np.array([[2], [0]]), Ellipsis, np.array([3, 1, 3])),
+        (1, slice(None), np.array([[3], [1]])),
+        (slice(None), np.array(1), np.array([[3], [1]])),
+        (slice(None), np.array(1), Ellipsis, np.array([[3], [1]])),
+        (np.array(-1),),
+        (np.array(-1), np.array(2), np.array(3)),
+        (np.array(-1), np.array(2), np.array(3), Ellipsis),
+        (np.array(-1), Ellipsis, np.array(2), np.array(3)),
+        (Ellipsis, np.array(-1), np.array(2), np.array(3)),
+        (np.array(0), np.array(0), np.array(0)),
+        (np.empty((0, 2), dtype=int),),
+        (np.empty((0, 1), dtype=int), np.array([[0, 2, 1]])),
+        (slice(0, 0), np.array([[2], [0]]), np.array([3, 1, 3])),
+        (np.array([[-1, 0]], dtype=np.int8), np.array([[2], [-1]], dtype=np.int16)),
+        (np.array([[0], [1]], dtype=np.uint64), np.array([2, 0, 2], dtype=np.uint64)),
+    ],
+)
+def test_broadcast_integer_indexing(index, fill_value):
+    x = np.full((2, 3, 4), fill_value)
+    x[0, 1, 2] = 3
+    x[1, 2, 3] = 5
+    s = COO.from_numpy(x, fill_value=fill_value)
+    coords, data = s.coords.copy(), s.data.copy()
+
+    result = s[index]
+
+    expected = x[index]
+    assert np.isscalar(result) == np.isscalar(expected)
+    assert_eq(expected, result)
+    if isinstance(result, COO):
+        np.testing.assert_equal(result.fill_value, fill_value)
+    np.testing.assert_array_equal(s.coords, coords)
+    np.testing.assert_array_equal(s.data, data)
+
+
+@pytest.mark.parametrize("trailing_slice", [slice(None), slice(None, None, -1)])
+def test_broadcast_integer_indexing_pruned_slices(trailing_slice):
+    # The multi-array kernel must not access axes removed by pruning full slices.
+    x = np.arange(2 * 3 * 4 * 5).reshape(2, 3, 4, 5)
+    s = COO.from_numpy(x)
+    index = (slice(None), np.array([[2], [0]]), np.array([3, 1, 3]), trailing_slice)
+    assert_eq(x[index], s[index])
+
+
+@pytest.mark.parametrize(
+    "index",
+    [
+        (np.zeros((2, 2), dtype=int), np.zeros(3, dtype=int)),
+        (np.empty((0, 2), dtype=int), np.zeros((3, 1), dtype=int)),
+        np.array([[2]]),
+        np.array([[-3]]),
+        np.array(2),
+        np.array(-3),
+        np.array([[0.5]]),
+        (np.array([[0]]),) * 4,
+    ],
+)
+def test_broadcast_integer_indexing_errors(index):
+    x = np.zeros((2, 3, 4))
+    s = COO.from_numpy(x)
+    with pytest.raises(IndexError):
+        x[index]
+    with pytest.raises(IndexError):
+        s[index]
+
+
+@pytest.mark.parametrize("shape", [(0, 3, 4), (2, 0, 4), (2, 3, 0)])
+def test_broadcast_integer_indexing_empty_source(shape):
+    x = np.empty(shape)
+    s = COO.from_numpy(x, fill_value=7)
+    index = tuple(np.zeros((0, 1) if dim == 0 else (1, 2), dtype=int) for dim in shape[:2])
+    assert_eq(x[index], s[index])
+
+
+def test_broadcast_integer_indexing_without_densifying(monkeypatch):
+    s = COO([[0, 10**11 - 1], [0, 1]], [3, 8], shape=(10**11, 2), fill_value=7)
+    rows = np.array([[0, 0, -1, 0]])[:, ::2].T
+    cols = np.array([0, 1, 0])
+    rows.flags.writeable = cols.flags.writeable = False
+
+    def fail_todense(*args, **kwargs):
+        pytest.fail("Integer indexing must not densify the source or the indexers")
+
+    with monkeypatch.context() as m:
+        m.setattr(COO, "todense", fail_todense)
+        result = s[rows, cols]
+    assert_eq(result, np.array([[3, 7, 3], [7, 8, 7]]))
+    assert result.fill_value == 7
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_broadcast_integer_indexing_numpy_randomized(seed):
+    rng = np.random.default_rng(seed)
+    for _ in range(100):
+        shape = tuple(rng.integers(1, 5, size=rng.integers(1, 6)))
+        fill_value = rng.choice([0, 7])
+        x = rng.integers(0, 10, size=shape)
+        x[rng.random(shape) < 0.7] = fill_value
+        s = COO.from_numpy(x, fill_value=fill_value)
+        broadcast_shape = tuple(rng.integers(0, 4, size=rng.integers(0, 4)))
+        index = []
+        array_axis = rng.integers(len(shape))
+        for axis, dim in enumerate(shape):
+            kind = rng.integers(3) if axis != array_axis else 0
+            if kind == 0:
+                idx_shape = tuple(d if rng.integers(2) else 1 for d in broadcast_shape)
+                idx_shape = idx_shape[rng.integers(len(idx_shape) + 1) :]
+                ind = rng.integers(-dim, dim, size=idx_shape)
+            elif kind == 1:
+                ind = int(rng.integers(-dim, dim))
+            else:
+                ind = slice(None, None, rng.choice([-2, -1, 1, 2]))
+            index.append(ind)
+            if rng.random() < 0.3:
+                index.append(None)
+        if rng.random() < 0.5:
+            index.insert(rng.integers(len(index) + 1), Ellipsis)
+        index = tuple(index)
+        expected, result = x[index], s[index]
+        assert np.isscalar(result) == np.isscalar(expected)
+        assert_eq(expected, result)
+
+
 def test_custom_dtype_slicing():
     dt = np.dtype([("part1", np.float64), ("part2", np.int64, (2,)), ("part3", np.int64, (2, 2))])
 
@@ -583,7 +744,6 @@ def test_custom_dtype_slicing():
         0.5,
         [0.5],
         {"potato": "kartoffel"},
-        ([[0, 1]],),
     ],
 )
 def test_slicing_errors(index):
@@ -2015,6 +2175,54 @@ def test_argmax_argmin_constraint(func):
         func(s, axis=-3)
 
 
+@pytest.mark.parametrize(
+    ("shape", "axis"),
+    [
+        ((1, 2, 3), 0),
+        ((1, 2, 3), 1),
+        ((1, 2, 3), 2),
+        ((1, 2, 3), -2),
+        ((2, 1, 3), 0),
+        ((2, 1, 3), 2),
+        ((1, 1, 3), 2),
+        ((1, 1, 1), 0),
+        ((1, 1, 1), 1),
+        ((1, 2, 1), 1),
+        ((1, 2, 1), None),
+        ((1,), 0),
+        ((1,), None),
+        ((1, 0, 3), 2),
+    ],
+)
+@pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
+def test_argmax_argmin_preserves_singleton_axes(shape, axis, mode):
+    sparse_func, np_func = mode
+
+    arr = np.arange(int(np.prod(shape))).reshape(shape)
+    s_arr = sparse.COO.from_numpy(arr)
+
+    result = sparse_func(s_arr, axis=axis, keepdims=False)
+    expected = np_func(arr, axis=axis, keepdims=False)
+
+    assert result.shape == expected.shape
+    np.testing.assert_equal(result.todense(), expected)
+
+
+@pytest.mark.parametrize("fmt", [sparse.COO, sparse.GCXS, sparse.DOK])
+@pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
+def test_argmax_argmin_singleton_axes_formats(fmt, mode):
+    sparse_func, np_func = mode
+
+    arr = np.arange(6).reshape(1, 2, 3)
+    s_arr = fmt.from_numpy(arr)
+
+    result = sparse_func(s_arr, axis=1)
+    expected = np_func(arr, axis=1)
+
+    assert result.shape == expected.shape
+    np.testing.assert_equal(result.todense(), expected)
+
+
 @pytest.mark.parametrize("config", [(np.inf, "isinf"), (np.nan, "isnan")])
 def test_isinf_isnan(config):
     obj, func_name = config
@@ -2384,6 +2592,13 @@ def test_repeat_invalid_input():
         sparse.repeat(COO.from_numpy(a), repeats=[2, 2, 2])
 
 
+def test_repeat_rejects_out_of_bounds_negative_axis():
+    array = COO.from_numpy(np.array([[0, 2], [0, 4]]))
+
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.repeat(array, repeats=2, axis=-3)
+
+
 @pytest.mark.parametrize("ndim", range(1, 5))
 @pytest.mark.parametrize("repeats", [1, 2, 3])
 def test_repeat(ndim, repeats):
@@ -2504,6 +2719,48 @@ def test_diff_matches_numpy(ndim, shape_range, n, use_prepend, use_append):
         )
 
 
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("use_prepend, use_append", [(False, False), (True, False), (False, True), (True, True)])
+def test_diff_zero_order(format, use_prepend, use_append):
+    array = np.arange(6).reshape(2, 3)
+    x = COO.from_numpy(array).asformat(format)
+    # Zero-order differences must ignore edges, even if their shape is incompatible.
+    edge = np.array([10, 20])
+    kwargs = {}
+    sparse_kwargs = {}
+    if use_prepend:
+        kwargs["prepend"] = edge
+        sparse_kwargs["prepend"] = COO.from_numpy(edge)
+    if use_append:
+        kwargs["append"] = edge
+        sparse_kwargs["append"] = COO.from_numpy(edge)
+
+    result = sparse.diff(x, n=0, **sparse_kwargs)
+
+    assert result is x
+    assert_eq(result, np.diff(array, n=0, **kwargs))
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("n", [-1, -2, np.int64(-1)])
+def test_diff_negative_order(format, n):
+    array = np.arange(6).reshape(2, 3)
+    x = COO.from_numpy(array).asformat(format)
+    with pytest.raises(ValueError, match="order must be non-negative"):
+        np.diff(array, n=n)
+    with pytest.raises(ValueError, match="order must be non-negative"):
+        sparse.diff(x, n=n)
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("axis", [-3, 2])
+def test_diff_invalid_axis(format, axis):
+    x = COO.from_numpy(np.array([[0, 1, 3], [2, 0, 0]])).asformat(format)
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.diff(x, axis=axis)
+    assert sparse.diff(x, axis=axis, n=0) is x
+
+
 def test_diff_invalid_type():
     a = np.arange(6).reshape(2, 3)
     with pytest.raises(TypeError, match="must be a SparseArray"):
@@ -2549,3 +2806,17 @@ class TestInterp:
         if isinstance(x, sparse.SparseArray):
             assert actual.fill_value == fp[1]
         np.testing.assert_array_equal(to_dense(actual), expected)
+
+
+@pytest.mark.parametrize("axis", [None, 0, 1])
+def test_nanreduce_array_identity_broadcasts_replacements(axis):
+    from sparse.numba_backend._coo.common import nanreduce
+
+    dense = np.array([[np.nan, 3.0, 0.0], [2.0, np.nan, 4.0]])
+    identity = np.array([10.0, 20.0, 30.0])
+    array = COO.from_numpy(dense)
+    expected = np.where(np.isnan(dense), identity, dense).sum(axis=axis)
+    result = nanreduce(array, np.add, identity=identity, axis=axis)
+    if isinstance(result, sparse.SparseArray):
+        result = result.todense()
+    np.testing.assert_array_equal(result, expected)

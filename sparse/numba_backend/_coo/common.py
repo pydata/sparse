@@ -412,9 +412,8 @@ def nanmean(x, axis=None, keepdims=False, dtype=None, out=None):
     num = np.sum(x2, axis=axis, dtype=dtype, keepdims=keepdims)
 
     with np.errstate(invalid="ignore", divide="ignore"):
-        if num.ndim:
-            return np.true_divide(num, den, casting="unsafe")
-        return (num / den).astype(dtype if dtype is not None else x.dtype)
+        result = np.true_divide(num, den, casting="unsafe")
+        return result.astype(dtype if dtype is not None else x.dtype, copy=False)
 
 
 def _contains_nan(ar):
@@ -692,7 +691,25 @@ def _replace_nan(array, value):
     if not (np.issubdtype(array.dtype, np.floating) or np.issubdtype(array.dtype, np.complexfloating)):
         return array
 
-    return where(np.isnan(array), value, array)
+    if np.ndim(value) != 0:
+        return where(np.isnan(array), value, array)
+
+    from .core import COO
+
+    # The coordinates already identify every stored value. Replacing NaNs
+    # needs only a dense operation on that data and on the implicit fill,
+    # not a sparse boolean mask followed by coordinate matching.
+    data = np.where(np.isnan(array.data), value, array.data)
+    fill_value = np.where(np.isnan(array.fill_value), value, array.fill_value)[()]
+    return COO(
+        array.coords,
+        data,
+        shape=array.shape,
+        sorted=True,
+        has_duplicates=False,
+        prune=True,
+        fill_value=fill_value,
+    )
 
 
 def nanreduce(x, method, identity=None, axis=None, keepdims=False, **kwargs):
@@ -952,6 +969,32 @@ def diagonalize(a, axis=0):
     return COO(diag_coords, a.data, diag_shape)
 
 
+def _is_signed_inf(func, x, out):
+    from sparse import elemwise
+
+    # elemwise calls func on the fill value and stored values separately.
+    # Build a complete result before writing to out, which may also be the input.
+    if out is not None and isinstance(x, SparseArray):
+        x = x.asformat("coo")
+    result = elemwise(func, x)
+    if out is None:
+        return result
+
+    if not isinstance(out, SparseArray):
+        raise TypeError("out must be a sparse array")
+    if out.shape != result.shape:
+        raise ValueError(
+            f"non-broadcastable output operand with shape {out.shape} doesn't match the broadcast shape {result.shape}"
+        )
+
+    # Keep the exact output dtype, including byte order and fixed-width strings.
+    result.data = result.data.astype(out.dtype, casting="same_kind", copy=False)
+    result.fill_value = result.fill_value.astype(out.dtype, casting="same_kind")
+    kwargs = {"compressed_axes": out.compressed_axes} if out.format == "gcxs" else {}
+    out._make_shallow_copy_of(result.asformat(out.format, **kwargs))
+    return out
+
+
 def isposinf(x, out=None):
     """
     Test element-wise for positive infinity, return result as sparse `bool` array.
@@ -961,7 +1004,7 @@ def isposinf(x, out=None):
     x
         Input
     out, optional
-        Output array
+        Sparse array with the same shape as the input. If provided, the result is stored in this array and returned.
 
     Examples
     --------
@@ -974,9 +1017,7 @@ def isposinf(x, out=None):
     --------
     [`numpy.isposinf`][] : The NumPy equivalent
     """
-    from sparse import elemwise
-
-    return elemwise(lambda x, out=None, dtype=None: np.isposinf(x, out=out), x, out=out)
+    return _is_signed_inf(np.isposinf, x, out)
 
 
 def isneginf(x, out=None):
@@ -988,7 +1029,7 @@ def isneginf(x, out=None):
     x
         Input
     out, optional
-        Output array
+        Sparse array with the same shape as the input. If provided, the result is stored in this array and returned.
 
     Examples
     --------
@@ -1001,9 +1042,7 @@ def isneginf(x, out=None):
     --------
     [`numpy.isneginf`][] : The NumPy equivalent
     """
-    from sparse import elemwise
-
-    return elemwise(lambda x, out=None, dtype=None: np.isneginf(x, out=out), x, out=out)
+    return _is_signed_inf(np.isneginf, x, out)
 
 
 def result_type(*arrays_and_dtypes):
@@ -1541,6 +1580,7 @@ def _arg_minmax_common(
     if x.ndim == 0:
         raise ValueError("Input array must be at least 1-D, but it's 0-D.")
     axis = normalize_axis(axis, x.ndim)
+    original_shape = x.shape
 
     # If `axis` is None then we need to flatten the input array and memorize
     # the original dimensionality for the final reshape operation.
@@ -1590,7 +1630,11 @@ def _arg_minmax_common(
     if axis_none_original_ndim is not None:
         result = result.reshape([1 for _ in range(axis_none_original_ndim)])
 
-    return result if keepdims else result.squeeze()
+    if keepdims:
+        return result
+
+    output_shape = () if axis_none_original_ndim is not None else original_shape[:axis] + original_shape[axis + 1 :]
+    return result.reshape(output_shape)
 
 
 def matrix_transpose(x, /):
