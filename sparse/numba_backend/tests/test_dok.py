@@ -21,6 +21,9 @@ import numpy as np
         (np.add, (None, [0, 1], 1), (1,)),
         (np.add, (np.array([[1], [1]]), [0, 1]), (np.arange(4).reshape(2, 2),)),
         (np.add, [], (1,)),
+        (np.add, (Ellipsis, slice(2, -1, -1)), (1,)),
+        (np.add, (Ellipsis, slice(None, -2, -2)), (1,)),
+        (np.add, (Ellipsis, slice(None, None, -1)), (1,)),
     ],
 )
 def test_ufunc_at(ufunc, index, args):

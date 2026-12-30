@@ -411,6 +411,11 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
             if i is Ellipsis:
                 axis += self.ndim - sum(widths)
                 expanded.append(i)
+            elif isinstance(i, slice):
+                # Resolve explicit negative stops before normalize_index uses
+                # -1 for the omitted stop of a reverse slice.
+                start, stop, step = i.indices(self.shape[axis])
+                expanded.append(slice(start, stop, step) if start >= 0 else slice(0, 0))
             elif isinstance(i, bool | np.bool_) or (isinstance(i, np.ndarray) and i.dtype == np.bool_):
                 if np.ndim(i) == 0:
                     raise IndexError("scalar boolean indices are not supported")
