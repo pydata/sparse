@@ -476,6 +476,13 @@ def _dot(a, b, return_type=None):
         return out
 
     if isinstance(a, COO) and isinstance(b, np.ndarray):
+        # Both kernels advance through COO rows inside the output column loop.
+        if out_shape[1] == 0:
+            dtype = _dot_dtype(a.dtype, b.dtype)
+            if return_type is None or return_type == np.ndarray:
+                return np.empty(out_shape, dtype=dtype)
+            return zeros(out_shape, dtype=dtype, format=return_type)
+
         b = b.view(type=np.ndarray).T
 
         if return_type is None or return_type == np.ndarray:
