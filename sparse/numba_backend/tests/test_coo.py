@@ -1805,6 +1805,22 @@ def test_diagonal():
         sparse.diagonal(a, axis1=1, axis2=-1)
 
 
+@pytest.mark.parametrize("fill_value", [5.0, np.nan])
+def test_diagonalize_fill_value(fill_value):
+    x = COO([[0]], [2.0], shape=(3,), fill_value=fill_value)
+    result = sparse.diagonalize(x)
+    assert_eq(result, np.diag([2.0, fill_value, fill_value]))
+    assert result.fill_value == 0
+
+
+def test_diagonalize_fill_value_2d_axis1():
+    x = COO([[0, 1], [1, 0]], [2, 3], shape=(2, 3), fill_value=5)
+    result = sparse.diagonalize(x, axis=1)
+    expected = np.array([np.diag(row) for row in x.todense()])
+    assert_eq(result, expected)
+    assert result.fill_value == 0
+
+
 def test_diagonalize():
     assert_eq(sparse.diagonalize(np.ones(3)), sparse.eye(3))
 
