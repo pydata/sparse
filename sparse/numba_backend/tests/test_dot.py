@@ -89,6 +89,27 @@ def test_tensordot_empty():
     assert_eq(np.tensordot(x1, x2), sparse.tensordot(s1, s2))
 
 
+@pytest.mark.parametrize("return_type", [None, np.ndarray, COO, GCXS])
+def test_coo_dense_no_output_columns(monkeypatch, return_type):
+    from sparse.numba_backend import _common
+
+    # Fail promptly instead of hanging if either kernel is called.
+    def unexpected_kernel(*args):
+        pytest.fail("A product with no output columns should skip the COO kernels")
+
+    monkeypatch.setattr(_common, "_dot_coo_ndarray_type", unexpected_kernel)
+    monkeypatch.setattr(_common, "_dot_coo_ndarray_type_sparse", unexpected_kernel)
+
+    a = np.array([[1, 0, 2], [0, 0, 0]], dtype=np.float32)
+    b = np.empty((3, 0), dtype=np.float64)
+    sa = COO.from_numpy(a)
+    result = sa @ b if return_type is None else sparse.tensordot(sa, b, axes=1, return_type=return_type)
+
+    assert isinstance(result, return_type or np.ndarray)
+    assert result.dtype == (a @ b).dtype
+    assert_eq(result, a @ b)
+
+
 @pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint64, np.float32, np.float64, np.complex128])
 @pytest.mark.parametrize("layout", ["C", "F", "strided", "reversed"])
 @pytest.mark.parametrize("columns", [1, 2, 3, 4, 7])
