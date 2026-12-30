@@ -727,6 +727,63 @@ def test_custom_dtype_slicing():
     assert_eq(x["part3"], s["part3"])
 
 
+@pytest.mark.parametrize("field", ["count", "grid"])
+def test_custom_dtype_nonzero_fill(field):
+    dtype = np.dtype([("count", "i4"), ("grid", "i4", (2, 2))])
+    fill = np.array((7, [[3, 3], [3, 3]]), dtype=dtype)[()]
+    x = np.full((2, 3), fill, dtype=dtype)
+    x[0, 1]["count"] = 0
+    x[1, 0]["grid"] = [[0, 3], [5, 0]]
+
+    result = COO.from_numpy(x, fill_value=fill)[field]
+
+    assert_eq(result, x[field])
+    assert result.fill_value == np.asarray(fill[field]).flat[0]
+    np.testing.assert_array_equal(result.coords, np.nonzero(x[field] != result.fill_value))
+
+
+def test_custom_dtype_signed_zero_and_nan():
+    dtype = np.dtype([("value", "f8"), ("flag", "i4")])
+    data = np.array([(-0.0, 1), (np.nan, 2), (0.0, 3)], dtype=dtype)
+    fill = np.array((np.nan, 0), dtype=dtype)[()]
+    result = COO([[0, 2, 3]], data, shape=(4,), fill_value=fill)["value"]
+
+    assert np.isnan(result.fill_value)
+    np.testing.assert_array_equal(result.coords, [[0, 3]])
+    np.testing.assert_array_equal(np.signbit(result.data), [True, False])
+    np.testing.assert_array_equal(result.todense(), [-0.0, np.nan, np.nan, 0.0])
+
+
+def test_custom_dtype_large_unsigned_coords():
+    # Combining uint64 record positions with intp subarray indices can round them to floats.
+    position = 2**53 + 1 if np.intp(0).itemsize == 8 else 3
+    data = np.array([([0, 4],)], dtype=[("pair", "i4", (2,))])
+    x = COO(np.array([[position]], dtype=np.uint64), data, shape=(position + 1,), sorted=True, has_duplicates=False)
+
+    result = x["pair"]
+
+    assert result.shape == (position + 1, 2)
+    assert np.issubdtype(result.coords.dtype, np.integer)
+    np.testing.assert_array_equal(result.coords, [[position], [1]])
+    np.testing.assert_array_equal(result.data, [4])
+
+
+def test_custom_dtype_empty_subarray():
+    x = np.zeros(2, dtype=[("empty", "i4", (0,)), ("count", "i4")])
+    x[1]["count"] = 3
+    result = COO.from_numpy(x)["empty"]
+    assert_eq(result, x["empty"])
+    assert result.nnz == 0
+
+
+def test_custom_dtype_inconsistent_fill():
+    dtype = np.dtype([("pair", "i4", (2,))])
+    fill = np.array(([1, 2],), dtype=dtype)[()]
+    x = COO.from_numpy(np.full(2, fill, dtype=dtype), fill_value=fill)
+    with pytest.raises(ValueError, match="Fill-values in the array are inconsistent"):
+        x["pair"]
+
+
 @pytest.mark.parametrize(
     "index",
     [
