@@ -11,6 +11,7 @@ from numba.cpython.unsafe.numbers import trailing_zeros
 
 import numpy as np
 
+from ._compressed.convert import is_sorted
 from ._coo import COO, as_coo, expand_dims
 from ._sparse_array import SparseArray
 from ._utils import (
@@ -660,10 +661,30 @@ def _sort_row_indices(row, bitmap):  # pragma: no cover
         bitmap[i] = 0
 
 
+@numba.njit(inline="always")
+def _write_sorted_segment(indices, data, head, links, sums, bitmap):  # pragma: no cover
+    """Write one compressed row or column and reset its accumulator."""
+    # GCXS indexing uses binary search. The linked list is in reverse
+    # discovery order, which need not be sorted even for a full segment.
+    if len(indices) == len(links):
+        for k in range(len(indices)):
+            indices[k] = k
+    else:
+        for p in range(len(indices) - 1, -1, -1):
+            indices[p] = head
+            head = links[head]
+        if not is_sorted(indices):
+            _sort_row_indices(indices, bitmap)
+
+    # Keep cancellations in their counted slots until GCXS prunes zeros.
+    for p, k in enumerate(indices):
+        data[p] = sums[k]
+        links[k] = -1
+        sums[k] = 0
+
+
 @_memoize_dtype
 def _dot_csr_csr_type(dt1, dt2):
-    from ._compressed.convert import is_sorted
-
     dtr = _dot_dtype(dt1, dt2)
 
     @numba.jit(
@@ -719,26 +740,9 @@ def _dot_csr_csr_type(dt1, dt2):
                         head = k
                         length += 1
 
-            # GCXS indexing uses binary search. The linked list is in reverse
-            # discovery order, which need not be sorted even for a full row.
-            row = indices[nnz : nnz + length]
-            if length == n_col:
-                for k in range(length):
-                    row[k] = k
-            else:
-                for p in range(length - 1, -1, -1):
-                    row[p] = head
-                    head = next_[head]
-                if not is_sorted(row):
-                    _sort_row_indices(row, bitmap)
-
-            # Gather after ordering the columns so values stay paired with them.
-            for k in row:
-                data[nnz] = sums[k]
-                nnz += 1
-                next_[k] = -1
-                sums[k] = 0
-
+            end = nnz + length
+            _write_sorted_segment(indices[nnz:end], data[nnz:end], head, next_, sums, bitmap)
+            nnz = end
             indptr[i + 1] = nnz
 
         return data, indices, indptr
@@ -863,11 +867,10 @@ def _dot_csc_ndarray_type_sparse(dt1, dt2):
         data = np.empty(nnz, dtype=dtr)
         sums = np.zeros(a_shape[0])
         mask = np.full(a_shape[0], -1)
-        nnz = 0
+        bitmap = np.zeros((a_shape[0] + 63) // 64, dtype=np.uint64)
         indptr[0] = 0
         for i in range(b_shape[1]):
             head = -2
-            length = 0
             for j in range(b_shape[0]):
                 u = b[j, i]
                 if u != 0:
@@ -878,18 +881,8 @@ def _dot_csc_ndarray_type_sparse(dt1, dt2):
                         if mask[ind] == -1:
                             mask[ind] = head
                             head = ind
-                            length += 1
-            for _ in range(length):
-                if sums[head] != 0:
-                    indices[nnz] = head
-                    data[nnz] = sums[head]
-                    nnz += 1
-
-                temp = head
-                head = mask[head]
-
-                mask[temp] = -1
-                sums[temp] = 0
+            start, end = indptr[i], indptr[i + 1]
+            _write_sorted_segment(indices[start:end], data[start:end], head, mask, sums, bitmap)
         return data, indices, indptr
 
     return _dot_csc_ndarray_sparse

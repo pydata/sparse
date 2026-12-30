@@ -177,6 +177,39 @@ def test_matmul_GCXS_disordered_columns(compressed_axes, width):
     np.testing.assert_array_equal(result.data, expected.data)
 
 
+@pytest.mark.parametrize("transpose", [False, True])
+@pytest.mark.parametrize("return_type", [GCXS, COO])
+def test_tensordot_csc_dense_cancellation(transpose, return_type):
+    # The first column has a cancellation, the second is empty, and the
+    # third must not be shifted into the first column by the cancellation.
+    a = np.array([[1, 1], [0, 2], [3, 0], [0, 0]])
+    b = np.array([[1, 0, 2], [-1, 0, 0]])
+    left, right = GCXS.from_numpy(a, compressed_axes=(1,)), b
+    expected = a @ b
+    if transpose:
+        left, right = right.T, left.T
+        expected = expected.T
+
+    result = sparse.tensordot(left, right, axes=1, return_type=return_type)
+    assert isinstance(result, return_type)
+    assert_eq(result, expected)
+    for i, j in np.ndindex(expected.shape):
+        assert result[i, j] == expected[i, j]
+
+
+@pytest.mark.parametrize("transpose", [False, True])
+def test_tensordot_csc_dense_index_order(transpose):
+    a = np.array([[1, 1], [0, 2], [3, 0], [0, 0]])
+    b = np.array([[1], [1]])
+    left, right = GCXS.from_numpy(a, compressed_axes=(1,)), b
+    if transpose:
+        left, right = right.T, left.T
+
+    result = sparse.tensordot(left, right, axes=1, return_type=GCXS)
+    assert result[0, 0] == 2
+    np.testing.assert_array_equal(result.indices, [0, 1, 2])
+
+
 @pytest.mark.parametrize("dtype", [np.bool_, np.int8, np.uint8, np.int32, np.float32])
 @pytest.mark.parametrize("func, np_func", [(sparse.dot, np.dot), (sparse.matmul, np.matmul)])
 def test_vector_dot_dtype(dtype, func, np_func):
