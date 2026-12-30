@@ -31,7 +31,7 @@ def getitem(x, index):
     from .core import COO
 
     mask = index[0] if isinstance(index, tuple) and len(index) == 1 else index
-    if isinstance(mask, bool | np.bool_):
+    if isinstance(mask, bool | np.bool_) or (isinstance(mask, np.ndarray) and mask.dtype == np.bool_):
         mask = COO.from_numpy(np.asarray(mask))
     if isinstance(mask, SparseArray) and mask.dtype == np.bool_:
         return _boolean_index(x, mask.asformat("coo"))
