@@ -182,6 +182,19 @@ s[[0, 2], [2, 1], [0, 1]] = 5
 s[[0, 3], [0, 4], [0, 1]] = [1, 5]
 ```
 
+To accumulate repeated indices, use a NumPy ufunc's `at` method. Each
+occurrence contributes to the result, including repeated rows in a batch:
+
+```python
+counts = DOK((1_000_000, 2), dtype=np.int64)
+np.add.at(counts, [8, 8, 31], [[1, 0], [2, 1], [0, 4]])
+assert counts[8, 0] == 3
+```
+
+This updates the DOK array in place. Use dense indices and scalar or dense
+updates. Temporary arrays scale with the selected entries, so keep the
+selection small when working with very large shapes.
+
 Alongside indexing assignment and retrieval, [`sparse.DOK`][] arrays support any arbitrary broadcasting function
 to any number of arguments where the arguments can be [`sparse.SparseArray`][] objects, [`scipy.sparse.spmatrix`][]
 objects, or [`numpy.ndarray`][].

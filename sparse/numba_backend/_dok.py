@@ -5,7 +5,7 @@ from numbers import Integral
 import numpy as np
 from numpy.lib.mixins import NDArrayOperatorsMixin
 
-from ._slicing import normalize_index
+from ._slicing import advanced_index_axis, normalize_index
 from ._sparse_array import SparseArray
 from ._umath import _get_broadcast_shape
 from ._utils import equivalent
@@ -58,6 +58,15 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
     >>> s2[1:3, 1:3] = [[4, 5], [6, 7]]
     >>> s2
     <DOK: shape=(5, 5), dtype=int64, nnz=4, fill_value=0>
+
+    Use a NumPy ufunc's `at` method to apply repeated updates to the same entry.
+    Indices and update values should be scalars or dense arrays. Temporary
+    storage scales with the selection, so avoid selecting very large slices.
+
+    >>> counts = DOK((5,), dtype=np.int64)
+    >>> np.add.at(counts, [1, 1, 3], [2, 3, 4])
+    >>> counts.todense()
+    array([0, 5, 0, 4, 0])
 
     You can convert [`sparse.DOK`][] arrays to [`sparse.COO`][] arrays, or [`numpy.ndarray`][]
     objects.
@@ -364,6 +373,93 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
             dtype=self.dtype,
             fill_value=self.fill_value,
         )
+
+    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        if method != "at":
+            return super().__array_ufunc__(ufunc, method, *inputs, **kwargs)
+        if inputs[0] is not self or any(isinstance(arg, SparseArray) for arg in inputs[1:]):
+            return NotImplemented
+
+        # Map each selected coordinate to a slot, keeping repeated indices in
+        # order. NumPy handles broadcasting and casts after each update.
+        coords, shape = self._at_coordinates(inputs[1])
+        slots = {}
+        indices = np.fromiter((slots.setdefault(c, len(slots)) for c in coords), dtype=np.intp)
+        values = np.array([self.data.get(c, self.fill_value) for c in slots], dtype=self.dtype)
+        args = [arg if np.isscalar(arg) else np.broadcast_to(arg, shape).ravel() for arg in inputs[2:]]
+        ufunc.at(values, indices, *args, **kwargs)
+        for coord, value, remove in zip(slots, values, equivalent(values, self.fill_value), strict=True):
+            if remove:
+                self.data.pop(coord, None)
+            else:
+                self.data[coord] = value
+        return None
+
+    def _at_coordinates(self, key):
+        """Iterate over selected coordinates without constructing a dense grid."""
+        if not isinstance(key, tuple):
+            key = (key,)
+        key = tuple(np.asarray(i) if isinstance(i, list) and i else i for i in key)
+        # A boolean mask consumes one source axis per mask dimension.
+        widths = [
+            i.ndim if isinstance(i, np.ndarray) and i.dtype == np.bool_ else int(i is not None and i is not Ellipsis)
+            for i in key
+        ]
+        expanded = []
+        axis = 0
+        for i, width in zip(key, widths, strict=True):
+            if i is Ellipsis:
+                axis += self.ndim - sum(widths)
+                expanded.append(i)
+            elif isinstance(i, slice):
+                # Resolve explicit negative stops before normalize_index uses
+                # -1 for the omitted stop of a reverse slice.
+                start, stop, step = i.indices(self.shape[axis])
+                expanded.append(slice(start, stop, step) if start >= 0 else slice(0, 0))
+            elif isinstance(i, bool | np.bool_) or (isinstance(i, np.ndarray) and i.dtype == np.bool_):
+                if np.ndim(i) == 0:
+                    raise IndexError("scalar boolean indices are not supported")
+                if i.shape != self.shape[axis : axis + i.ndim]:
+                    raise IndexError("boolean index did not match array shape")
+                expanded.extend(i.nonzero())
+            elif isinstance(i, np.ndarray) and np.can_cast(i.dtype, np.intp, casting="safe"):
+                # Negative indices are normalized by adding the full axis size.
+                expanded.append(i.astype(np.intp, copy=False))
+            else:
+                expanded.append(i)
+            axis += width
+        key = tuple(expanded)
+
+        index = normalize_index(key, self.shape)
+        arrays = [i for i in index if isinstance(i, np.ndarray)]
+        advanced_shape = np.broadcast_shapes(*(i.shape for i in arrays))
+        basic_shape = [
+            len(range(i.start, i.stop, i.step)) if isinstance(i, slice) else 1
+            for i in index
+            if i is None or isinstance(i, slice)
+        ]
+        # Separated advanced indices contribute their dimensions at the front.
+        axis = 0
+        if arrays and advanced_index_axis(key, index) is None:
+            first = next(j for j, i in enumerate(index) if isinstance(i, np.ndarray))
+            axis = sum(not isinstance(i, Integral) for i in index[:first])
+        shape = (*basic_shape[:axis], *advanced_shape, *basic_shape[axis:])
+        if 0 in shape:
+            return (), shape
+        coords = []
+        basic = 0
+        for i in index:
+            if isinstance(i, np.ndarray):
+                i = i.reshape(i.shape + (1,) * (len(basic_shape) - axis))
+            elif isinstance(i, slice):
+                dim = basic if basic < axis else basic + len(advanced_shape)
+                i = np.arange(i.start, i.stop, i.step).reshape((-1,) + (1,) * (len(shape) - dim - 1))
+                basic += 1
+            elif i is None:
+                basic += 1
+                continue
+            coords.append(np.broadcast_to(i, shape).flat)
+        return zip(*coords, strict=True) if coords else [()], shape
 
     def __setitem__(self, key, value):
         if not isinstance(value, SparseArray):
