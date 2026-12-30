@@ -963,10 +963,34 @@ def diagonalize(a, axis=0):
 
     a = as_coo(a)
 
-    diag_shape = a.shape + (a.shape[axis],)
-    diag_coords = np.vstack([a.coords, a.coords[axis]])
+    axis = normalize_axis(axis, a.ndim)
 
-    return COO(diag_coords, a.data, diag_shape)
+    diag_shape = a.shape + (a.shape[axis],)
+    try:
+        check_zero_fill_value(a)
+    except ValueError:
+        pass
+    else:
+        diag_coords = np.vstack([a.coords, a.coords[axis]])
+        return COO(diag_coords, a.data, diag_shape)
+
+    # A nonzero (or NaN) fill value belongs on the diagonal, while
+    # off-diagonal entries are zero, so materialize the implicit
+    # entries explicitly and use a zero fill value for the result.
+    implicit = np.ones(a.size, dtype=bool)
+    if a.nnz:
+        implicit[linear_loc(a.coords, a.shape)] = False
+    implicit_coords = np.array(
+        np.unravel_index(np.flatnonzero(implicit), a.shape),
+        dtype=a.coords.dtype,
+    )
+    coords = np.hstack([a.coords, implicit_coords])
+    diag_coords = np.vstack([coords, coords[axis]])
+    data = np.concatenate(
+        [a.data, np.full(implicit_coords.shape[1], a.fill_value, dtype=a.dtype)]
+    )
+
+    return COO(diag_coords, data, diag_shape, fill_value=0)
 
 
 def _is_signed_inf(func, x, out):
