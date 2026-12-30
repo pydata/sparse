@@ -7,6 +7,57 @@ import pytest
 import numpy as np
 
 
+@pytest.mark.parametrize(
+    "ufunc, index, args",
+    [
+        (np.add, [1, 1, -2], ([[1], [2], [3]],)),
+        (np.subtract, ([0, 0, -1], [1, 1, 2]), ([3, 1, 5],)),
+        (np.multiply, (slice(None, None, -1), [2, 2]), ([2, 3],)),
+        (np.negative, ([1, 1, 0], [2, 2, 1]), ()),
+        (np.add, np.array([[True, False, True], [False, True, False]]), (2,)),
+        (np.add, (1, 1), (1.75,)),
+        (np.add, ([0, 0], [0, 0]), ([0.75, 0.75],)),
+        (np.add, (Ellipsis, [True, False, True]), ([1, 2],)),
+        (np.add, (None, [0, 1], 1), (1,)),
+        (np.add, (np.array([[1], [1]]), [0, 1]), (np.arange(4).reshape(2, 2),)),
+        (np.add, [], (1,)),
+    ],
+)
+def test_ufunc_at(ufunc, index, args):
+    dense = np.array([[0, 4, 2], [3, 0, 5]])
+    x = DOK.from_numpy(dense)
+    ufunc.at(dense, index, *args)
+    assert ufunc.at(x, index, *args) is None
+    assert_eq(x, dense)
+
+
+def test_ufunc_at_sparse_updates():
+    x = DOK((10**10,), dtype=np.int64, fill_value=3)
+    np.add.at(x, np.array([1, 1, -1, 2], dtype=np.int8), [1, -1, 3, 4])
+    assert x.data == {(10**10 - 1,): 6, (2,): 7}
+    with pytest.raises(IndexError):
+        np.add.at(x, [2, 10**10], 1)
+    with pytest.raises(IndexError):
+        np.add.at(x, np.array([True, False]), 1)
+    with pytest.raises(IndexError):
+        np.add.at(x, False, 1)
+    with pytest.raises(ValueError):
+        np.add.at(x, [2, 2], [1, 2, 3])
+    with pytest.raises(TypeError):
+        np.add.at(x, [2], DOK((1,)))
+    assert x.data == {(10**10 - 1,): 6, (2,): 7}
+
+
+def test_ufunc_at_separated_indices():
+    dense = np.zeros((2, 3, 4, 5))
+    x = DOK.from_numpy(dense)
+    key = (slice(None), [1, 2, 1], slice(None), [2, 3, 2])
+    updates = np.arange(24).reshape(3, 2, 4)
+    np.add.at(dense, key, updates)
+    np.add.at(x, key, updates)
+    assert_eq(x, dense)
+
+
 @pytest.mark.parametrize("shape", [(2,), (2, 3), (2, 3, 4)])
 @pytest.mark.parametrize("density", [0.1, 0.3, 0.5, 0.7])
 def test_random_shape_nnz(shape, density):
