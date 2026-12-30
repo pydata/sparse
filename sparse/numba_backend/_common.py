@@ -7,9 +7,11 @@ from operator import index, mul
 
 import numba
 from numba import literal_unroll
+from numba.cpython.unsafe.numbers import trailing_zeros
 
 import numpy as np
 
+from ._compressed.convert import is_sorted
 from ._coo import COO, as_coo, expand_dims
 from ._sparse_array import SparseArray
 from ._utils import (
@@ -637,6 +639,50 @@ def _dot_dtype(dt1, dt2):
     return (np.zeros((), dtype=dt1) * np.zeros((), dtype=dt2)).dtype
 
 
+@numba.njit(nogil=True)
+def _sort_row_indices(row, bitmap):  # pragma: no cover
+    # Columns are unique. Scan at most one word per entry, falling back
+    # to sorting for rows too sparse to justify scanning the bitmap.
+    # trailing_zeros is a JIT-only intrinsic.
+    if numba.config.DISABLE_JIT or len(bitmap) > len(row):
+        row.sort()
+        return
+
+    one = np.uint64(1)
+    for k in row:
+        bitmap[k // 64] |= one << np.uint64(k % 64)
+
+    pos = 0
+    for i, word in enumerate(bitmap):
+        while word:
+            row[pos] = i * 64 + np.intp(trailing_zeros(word))
+            pos += 1
+            word &= word - one  # Clear the lowest set bit.
+        bitmap[i] = 0
+
+
+@numba.njit(inline="always")
+def _write_sorted_segment(indices, data, head, links, sums, bitmap):  # pragma: no cover
+    """Write one compressed row or column and reset its accumulator."""
+    # GCXS indexing uses binary search. The linked list is in reverse
+    # discovery order, which need not be sorted even for a full segment.
+    if len(indices) == len(links):
+        for k in range(len(indices)):
+            indices[k] = k
+    else:
+        for p in range(len(indices) - 1, -1, -1):
+            indices[p] = head
+            head = links[head]
+        if not is_sorted(indices):
+            _sort_row_indices(indices, bitmap)
+
+    # Keep cancellations in their counted slots until GCXS prunes zeros.
+    for p, k in enumerate(indices):
+        data[p] = sums[k]
+        links[k] = -1
+        sums[k] = 0
+
+
 @_memoize_dtype
 def _dot_csr_csr_type(dt1, dt2):
     dtr = _dot_dtype(dt1, dt2)
@@ -673,6 +719,7 @@ def _dot_csr_csr_type(dt1, dt2):
         data = np.empty(nnz, dtype=dtr)
         next_ = np.full(n_col, -1)
         sums = np.zeros(n_col, dtype=dtr)
+        bitmap = np.zeros((n_col + 63) // 64, dtype=np.uint64)
         nnz = 0
 
         for i in range(n_row):
@@ -693,26 +740,11 @@ def _dot_csr_csr_type(dt1, dt2):
                         head = k
                         length += 1
 
-            for _ in range(length):
-                if next_[head] != -1:
-                    indices[nnz] = head
-                    data[nnz] = sums[head]
-                    nnz += 1
-
-                temp = head
-                head = next_[head]
-
-                next_[temp] = -1
-                sums[temp] = 0
-
+            end = nnz + length
+            _write_sorted_segment(indices[nnz:end], data[nnz:end], head, next_, sums, bitmap)
+            nnz = end
             indptr[i + 1] = nnz
 
-        if n_col > 0 and len(indices) == (n_col * n_row):
-            for i in range(len(indices) // n_col):
-                j = n_col * i
-                k = n_col * (1 + i)
-                data[j:k] = data[j:k][::-1]
-                indices[j:k] = indices[j:k][::-1]
         return data, indices, indptr
 
     return _dot_csr_csr
@@ -835,11 +867,10 @@ def _dot_csc_ndarray_type_sparse(dt1, dt2):
         data = np.empty(nnz, dtype=dtr)
         sums = np.zeros(a_shape[0])
         mask = np.full(a_shape[0], -1)
-        nnz = 0
+        bitmap = np.zeros((a_shape[0] + 63) // 64, dtype=np.uint64)
         indptr[0] = 0
         for i in range(b_shape[1]):
             head = -2
-            length = 0
             for j in range(b_shape[0]):
                 u = b[j, i]
                 if u != 0:
@@ -850,18 +881,8 @@ def _dot_csc_ndarray_type_sparse(dt1, dt2):
                         if mask[ind] == -1:
                             mask[ind] = head
                             head = ind
-                            length += 1
-            for _ in range(length):
-                if sums[head] != 0:
-                    indices[nnz] = head
-                    data[nnz] = sums[head]
-                    nnz += 1
-
-                temp = head
-                head = mask[head]
-
-                mask[temp] = -1
-                sums[temp] = 0
+            start, end = indptr[i], indptr[i + 1]
+            _write_sorted_segment(indices[start:end], data[start:end], head, mask, sums, bitmap)
         return data, indices, indptr
 
     return _dot_csc_ndarray_sparse

@@ -57,6 +57,20 @@ def tensordot_args(request, sides, rng, max_size):
     return left_index, right_index, left_tensor, right_tensor
 
 
+@pytest.mark.parametrize("degree", [2, 8, 16])
+def test_gcxs_graph_product(benchmark, degree, rng):
+    # Two-hop counts discover columns in irregular order.
+    size = 1500
+    rows = np.repeat(np.arange(size), degree)
+    cols = np.concatenate([rng.choice(size, degree, replace=False) for _ in range(size)])
+    graph = sparse.COO([rows, cols], np.ones(rows.size), shape=(size, size)).asformat("gcxs", compressed_axes=(0,))
+    graph @ graph
+
+    @benchmark
+    def bench():
+        graph @ graph
+
+
 @pytest.mark.parametrize("return_type", [np.ndarray, sparse.COO])
 def test_tensordot(benchmark, return_type, tensordot_args):
     left_index, right_index, left_tensor, right_tensor = tensordot_args
