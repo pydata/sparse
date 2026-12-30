@@ -986,9 +986,7 @@ def diagonalize(a, axis=0):
     )
     coords = np.hstack([a.coords, implicit_coords])
     diag_coords = np.vstack([coords, coords[axis]])
-    data = np.concatenate(
-        [a.data, np.full(implicit_coords.shape[1], a.fill_value, dtype=a.dtype)]
-    )
+    data = np.concatenate([a.data, np.full(implicit_coords.shape[1], a.fill_value, dtype=a.dtype)])
 
     return COO(diag_coords, data, diag_shape, fill_value=0)
 
