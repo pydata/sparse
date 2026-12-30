@@ -203,3 +203,15 @@ class TestArrayAPIReductions:
         assert result.ndim == 0, f"Expected 0-D array, got ndim={result.ndim}"
         assert isinstance(result, SparseArray)
         assert abs(float(result) - 6.0) < 1e-9
+
+
+@pytest.mark.parametrize("axis", [None, 0, -1])
+@pytest.mark.parametrize("format", ["coo", "gcxs", "dok"])
+def test_take_numpy_arguments(axis, format):
+    a = np.array([[2, 0, 2], [0, 3, 4]])
+    x = sparse.COO.from_numpy(a, fill_value=2).asformat(format)
+    indices = np.array([1, 0, 1])
+    expected = np.take(a, indices, axis)
+
+    assert_eq(np.take(x, indices, axis), expected)
+    assert_eq(np.take(a=x, indices=indices, axis=axis), expected)
