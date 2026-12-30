@@ -238,11 +238,13 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
         ar = cls(x.shape, dtype=x.dtype)
 
         if x.ndim == 0:
-            if x != ar.fill_value:
+            if not equivalent(x, ar.fill_value):
                 ar.data[()] = x[()]
             return ar
 
-        coords = np.nonzero(x)
+        # np.nonzero alone would discard signed zeros in real and complex arrays.
+        mask = ~equivalent(x, ar.fill_value) if np.issubdtype(x.dtype, np.inexact) else x
+        coords = np.nonzero(mask)
         data = x[coords]
 
         for c in zip(data, *coords, strict=True):
