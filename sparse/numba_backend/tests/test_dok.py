@@ -40,6 +40,17 @@ def test_convert_from_numpy(rng):
     assert_eq(x, s)
 
 
+@pytest.mark.parametrize(
+    "dense",
+    [np.array(-0.0), np.array([0.0, -0.0], dtype=np.float32), np.array([0j, complex(0, -0.0)])],
+)
+def test_from_numpy_preserves_signed_zero(dense):
+    result = DOK.from_numpy(dense)
+
+    assert result.nnz == 1
+    assert result.todense().tobytes() == dense.tobytes()
+
+
 @pytest.mark.parametrize("constructor", [DOK, DOK.from_numpy])
 @pytest.mark.parametrize("value", [np.int16(0), np.int8(4), np.float32(np.nan), np.complex64(1 + 2j), np.bool_(True)])
 def test_convert_scalar_from_numpy(constructor, value):
