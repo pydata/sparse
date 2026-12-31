@@ -609,6 +609,8 @@ def argwhere(a):
            [1, 1],
            [1, 2]])
     """
+    if isinstance(a, SparseArray) and a.ndim == 0:
+        return np.argwhere(a.todense())
     return np.transpose(a.nonzero())
 
 

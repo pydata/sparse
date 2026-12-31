@@ -1281,6 +1281,14 @@ def test_argwhere():
     assert_eq(np.argwhere(s), np.argwhere(x), compare_dtype=False)
 
 
+@pytest.mark.parametrize(("value", "fill_value"), [(0, 0), (5, 0), (5, 5)])
+def test_argwhere_scalar(value, fill_value):
+    scalar = np.asarray(value)
+    array = COO.from_numpy(scalar, fill_value=fill_value)
+
+    np.testing.assert_array_equal(np.argwhere(array), np.argwhere(scalar))
+
+
 @pytest.mark.parametrize("format", ["coo", "dok"])
 def test_asformat(format):
     s = sparse.random((2, 3, 4), density=0.5, format="coo")
