@@ -1,6 +1,16 @@
 import numpy as np
 
-from .._utils import can_store, check_consistent_fill_value, normalize_axis
+from .._utils import check_consistent_fill_value, get_out_dtype, normalize_axis
+
+
+def _promote_indices(indices, indptr):
+    """Widen index buffers to fit the joined rows and stored entries."""
+    # Both slicing (indices) and decompression (indptr) use these dtypes for row coordinates.
+    n_rows = indptr.size - 1
+    return (
+        indices.astype(get_out_dtype(indices, n_rows), copy=False),
+        indptr.astype(get_out_dtype(indptr, max(n_rows, indices.size)), copy=False),
+    )
 
 
 def concatenate(arrays, axis=0, compressed_axes=None):
@@ -32,11 +42,9 @@ def concatenate(arrays, axis=0, compressed_axes=None):
     indptr = np.concatenate(ptr_list)
     indices = np.concatenate([arr.indices for arr in arrays])
     data = np.concatenate([arr.data for arr in arrays])
+    indices, indptr = _promote_indices(indices, indptr)
     ptr_len = arrays[0].indptr.shape[0]
     nnz = arrays[0].nnz
-    total_nnz = sum(int(arr.nnz) for arr in arrays)
-    if not can_store(indptr.dtype, total_nnz):
-        indptr = indptr.astype(np.min_scalar_type(total_nnz))
     for i in range(1, len(arrays)):
         indptr[ptr_len:] += nnz
         nnz = arrays[i].nnz
@@ -79,11 +87,9 @@ def stack(arrays, axis=0, compressed_axes=None):
     indptr = np.concatenate(ptr_list)
     indices = np.concatenate([arr.indices for arr in arrays])
     data = np.concatenate([arr.data for arr in arrays])
+    indices, indptr = _promote_indices(indices, indptr)
     ptr_len = arrays[0].indptr.shape[0]
     nnz = arrays[0].nnz
-    total_nnz = sum(int(arr.nnz) for arr in arrays)
-    if not can_store(indptr.dtype, total_nnz):
-        indptr = indptr.astype(np.min_scalar_type(total_nnz))
     for i in range(1, len(arrays)):
         indptr[ptr_len:] += nnz
         nnz = arrays[i].nnz
