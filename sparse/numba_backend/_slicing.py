@@ -177,6 +177,21 @@ def check_index(ind, dimension):
         raise IndexError(msg.format(ind, dimension))
 
 
+def is_dense_boolean_mask(ind):
+    """Whether ``ind`` is a boolean, a NumPy boolean array or a nested list of booleans.
+    >>> is_dense_boolean_mask([[True, False], [False, True]])
+    True
+    >>> is_dense_boolean_mask([[0, 1], [1, 0]])
+    False
+    """
+    if isinstance(ind, list) and ind and isinstance(ind[0], list | np.ndarray):
+        try:
+            ind = np.asarray(ind)
+        except ValueError:
+            return False
+    return isinstance(ind, bool | np.bool_) or (isinstance(ind, np.ndarray) and ind.dtype == np.bool_)
+
+
 def sanitize_index(ind):
     """Sanitize the elements for indexing along one axis
     >>> sanitize_index([2, 3, 5])

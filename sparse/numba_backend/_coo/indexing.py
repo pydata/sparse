@@ -5,7 +5,7 @@ import numba
 
 import numpy as np
 
-from .._slicing import advanced_index_axis, normalize_index
+from .._slicing import advanced_index_axis, is_dense_boolean_mask, normalize_index
 from .._utils import _zero_of_dtype, equivalent
 
 
@@ -31,7 +31,7 @@ def getitem(x, index):
     from .core import COO
 
     mask = index[0] if isinstance(index, tuple) and len(index) == 1 else index
-    if isinstance(mask, bool | np.bool_) or (isinstance(mask, np.ndarray) and mask.dtype == np.bool_):
+    if is_dense_boolean_mask(mask):
         mask = COO.from_numpy(np.asarray(mask))
     if isinstance(mask, SparseArray) and mask.dtype == np.bool_:
         return _boolean_index(x, mask.asformat("coo"))

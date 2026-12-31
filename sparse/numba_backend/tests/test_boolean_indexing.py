@@ -143,6 +143,7 @@ def test_dense_boolean_indexing(format, fill_value, mask_ndim):
     assert isinstance(result, type(x))
     assert_eq(result, dense[mask])
     assert_eq(x[(mask,)], result)
+    assert_eq(x[mask.tolist()], result)
 
 
 @pytest.mark.parametrize("format", ["coo", "gcxs"])
