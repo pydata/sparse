@@ -398,6 +398,28 @@ def test_stack(shape, axis):
     assert_eq(np.stack([x, y, z], axis=axis), sparse.stack([xx, yy, zz], axis=axis))
 
 
+def test_concatenate_many_compressed_rows():
+    a = np.zeros((130, 1), dtype=int)
+    a[3, 0] = 7
+    a[-1, 0] = 5
+    x = GCXS.from_numpy(a, compressed_axes=(0,), idx_dtype=np.uint8)
+
+    result = sparse.concatenate((x, x))
+    assert_eq(result, np.concatenate((a, a)))
+    assert result.indices.dtype == result.indptr.dtype == np.uint16
+
+
+def test_stack_many_compressed_rows():
+    empty = GCXS.from_numpy(np.zeros((2, 2), dtype=int), idx_dtype=np.uint8)
+    x = GCXS.from_numpy(np.eye(2, dtype=int), idx_dtype=np.uint8)
+
+    result = sparse.stack([empty] * 256 + [x])
+    expected = np.zeros((257, 2, 2), dtype=int)
+    expected[-1] = np.eye(2, dtype=int)
+    assert_eq(result, expected)
+    assert result.indices.dtype == result.indptr.dtype == np.uint16
+
+
 @pytest.mark.parametrize("in_shape", [(5, 5), 62, (3, 3, 3)])
 def test_flatten(in_shape):
     s = sparse.random(in_shape, format="gcxs", density=0.5)
