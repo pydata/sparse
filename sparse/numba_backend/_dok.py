@@ -117,7 +117,7 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
         if not isinstance(data, dict):
             raise ValueError("data must be a dict.")
 
-        if dtype is None and data:
+        if dtype is None and len(data) != 0:
             dtype = np.result_type(*(np.asarray(value).dtype for value in data.values()))
         self.dtype = np.dtype(dtype)
         super().__init__(shape, fill_value=fill_value)
