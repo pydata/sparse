@@ -2495,6 +2495,27 @@ def test_vecdot(shape1, shape2, axis, density, rng, is_complex):
     np.testing.assert_allclose(actual.todense(), expected)
 
 
+@pytest.mark.parametrize("n", [2, 3])
+def test_vecdot_broadcast_columns(n):
+    vector = COO.from_numpy(np.array([1, 2]))
+    matrix = np.arange(1, 2 * n + 1).reshape(2, n)
+    columns = COO.from_numpy(matrix)
+    expected = matrix[0] + 2 * matrix[1]
+
+    assert_eq(sparse.vecdot(vector, columns, axis=0), expected)
+    assert_eq(sparse.vecdot(columns, vector, axis=0), expected)
+
+
+@pytest.mark.parametrize("vector_type, matrix_type", [(DOK, COO), (COO, DOK), (DOK, DOK)])
+def test_vecdot_broadcast_dok(vector_type, matrix_type):
+    vector = vector_type.from_numpy(np.array([2]))
+    matrix = matrix_type.from_numpy(np.array([[3, 0, 5]]))
+    expected = np.array([6, 0, 10])
+
+    assert_eq(sparse.vecdot(vector, matrix, axis=0), expected)
+    assert_eq(sparse.vecdot(matrix, vector, axis=0), expected)
+
+
 @pytest.mark.parametrize(
     ("shape1", "shape2", "axis"),
     [

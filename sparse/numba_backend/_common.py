@@ -3123,16 +3123,31 @@ def vecdot(x1, x2, /, *, axis=-1):
     x1, x2 : array_like
         Input sparse arrays
     axis : int
-        The axis to reduce over.
+        The vector axis in each input. The remaining axes are broadcast together.
 
     Returns
     -------
     out : Union[SparseArray, numpy.ndarray]
         Sparse or 0-D array containing dot product.
     """
+    from ._dok import DOK
+
     ndmin = builtins.min((x1.ndim, x2.ndim))
     if not (-ndmin <= axis < ndmin) or x1.shape[axis] != x2.shape[axis]:
         raise ValueError("Shapes must match along `axis`.")
+
+    # DOK does not implement transpose or reduction.
+    if isinstance(x1, DOK):
+        x1 = x1.asformat(COO)
+    if isinstance(x2, DOK):
+        x2 = x2.asformat(COO)
+
+    # Broadcasting prepends dimensions to the lower-rank input, shifting
+    # its non-negative vector axis. Align the vectors before multiplying.
+    if axis >= 0 and x1.ndim != x2.ndim:
+        x1 = moveaxis(x1, axis, -1)
+        x2 = moveaxis(x2, axis, -1)
+        axis = -1
 
     if np.issubdtype(x1.dtype, np.complexfloating):
         x1 = np.conjugate(x1)
