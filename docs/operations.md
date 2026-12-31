@@ -135,8 +135,10 @@ will raise a [`ValueError`][].If densification is needed,
 
 ## Element-wise Operations
 
-[`sparse.COO`][] and [`sparse.GCXS`][] arrays support a variety of element-wise operations. However, as
-with operators, operations that map zero to a nonzero value are not supported.
+[`sparse.COO`][] and [`sparse.GCXS`][] arrays support a variety of element-wise operations.
+Unary element-wise operations can change the fill value without densifying the array.
+For example, when a function maps zero to a nonzero value, the result can remain sparse
+with the new fill value.
 
 To illustrate, the following are all possible, and will produce another
 [`sparse.SparseArray`][]:
