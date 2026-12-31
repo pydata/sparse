@@ -444,6 +444,16 @@ def test_nonzero_outout_fv_ufunc(func, format):
     assert_eq(f, fs)
 
 
+@pytest.mark.parametrize("shape", [(2, 3), (1, 3), (2, 1, 3)])
+def test_elemwise_gcxs_1d_broadcasts_with_dense(shape):
+    x = np.array([1, 0, 2])
+    y = np.arange(np.prod(shape)).reshape(shape)
+    s = GCXS.from_numpy(x)
+
+    assert_eq(s * y, x * y)
+    assert_eq(y * s, y * x)
+
+
 @pytest.mark.parametrize(
     "func, scalar",
     [
@@ -742,6 +752,52 @@ def test_nanmean_regression(dtype):
     assert_eq(array, sparray)
 
 
+@pytest.mark.parametrize("func", [sparse.isposinf, sparse.isneginf, np.isposinf, np.isneginf])
+@pytest.mark.parametrize("format", [COO, GCXS, DOK])
+def test_signed_inf_out(func, format):
+    dense = np.array([[np.inf, -np.inf, 0.0], [np.nan, 1.0, np.inf]])
+    x = COO.from_numpy(dense, fill_value=np.inf)
+    kwargs = {"compressed_axes": (1,)} if format is GCXS else {}
+    out = sparse.zeros(x.shape, dtype=np.int16, format=format, **kwargs)
+    reference = getattr(np, func.__name__)
+    expected = reference(dense, out=np.empty_like(dense, dtype=out.dtype))
+
+    assert_eq(func(x), reference(dense))
+    assert func(x, out=out) is out
+    assert_eq(out, expected)
+    assert_eq(x, dense)
+    if format is GCXS:
+        assert out.compressed_axes == (1,)
+
+
+@pytest.mark.parametrize("func", [np.isposinf, np.isneginf])
+def test_signed_inf_inplace(func):
+    dense = np.array([np.inf, -np.inf, np.nan, 0.0])
+    x = COO.from_numpy(dense, fill_value=-np.inf)
+    assert func(x, out=x) is x
+    assert_eq(x, func(dense, out=dense))
+
+
+@pytest.mark.parametrize("dtype", [np.dtype(np.int16).newbyteorder("S"), "U5", object])
+def test_signed_inf_out_dtype(dtype):
+    dense = np.array([np.inf, -np.inf, 0.0])
+    x = COO.from_numpy(dense, fill_value=np.inf)
+    out = sparse.zeros(x.shape, dtype=dtype)
+    expected = np.isposinf(dense, out=np.empty_like(dense, dtype=dtype))
+
+    assert sparse.isposinf(x, out=out) is out
+    assert out.dtype == expected.dtype
+    np.testing.assert_array_equal(out.todense(), expected)
+
+
+def test_signed_inf_invalid_out():
+    x = sparse.zeros((2, 3))
+    with pytest.raises(ValueError, match="non-broadcastable output operand"):
+        sparse.isposinf(x, out=sparse.zeros((2, 1)))
+    with pytest.raises(TypeError, match="sparse array"):
+        sparse.isneginf(x, out=np.empty(x.shape))
+
+
 # Regression test for gh-580
 @pytest.mark.filterwarnings("error")
 def test_no_deprecation_warning():
@@ -881,6 +937,51 @@ def test_elemwise_union_prunes_cancelled_final_block():
     assert result.nnz == size - 1
     np.testing.assert_array_equal(result.coords, np.arange(size - 1)[None, :])
     np.testing.assert_array_equal(result.data, np.r_[3, np.ones(size - 2, dtype=np.int64)])
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs", "dok"])
+@pytest.mark.parametrize("func", [operator.eq, operator.ne, operator.gt, operator.ge, operator.lt, operator.le])
+def test_elemwise_python_scalar_compares_in_array_dtype(format, func):
+    x = np.array([0.1, 0, 0.7], dtype=np.float32)
+    s = sparse.COO.from_numpy(x).asformat(format)
+
+    assert_eq(func(s, 0.1), func(x, 0.1))
+
+
+def test_elemwise_python_int_keeps_uint64_exact():
+    x = np.array([0, 2**53 + 1, 2**64 - 2], dtype=np.uint64)
+    s = COO.from_numpy(x)
+
+    assert_eq(s * 1, x * 1)
+    assert_eq(s & 1, x & 1)
+
+
+@pytest.mark.parametrize("func, scalar", [(operator.eq, 300), (operator.gt, -1)])
+def test_elemwise_python_int_out_of_dtype_range(func, scalar):
+    x = np.array([0, 1, 3], dtype=np.uint8)
+    s = COO.from_numpy(x)
+
+    assert_eq(func(s, scalar), func(x, scalar))
+
+
+@pytest.mark.parametrize("func", [operator.eq, lambda x, y: x == y, lambda x, y: x + y > 1])
+@pytest.mark.parametrize("scalar", [True, 0.1, 1])
+def test_elemwise_python_scalar_with_any_callable(func, scalar):
+    x = np.array([0.1, 0, 0.9, 1], dtype=np.float32)
+
+    assert_eq(sparse.elemwise(func, COO.from_numpy(x), scalar), func(x, scalar))
+
+
+def test_elemwise_callable_reusing_operand_with_python_scalar():
+    def add(x, y):
+        if np.shape(x) != np.shape(y):
+            return x + y
+        y[...] += x
+        return y
+
+    x = np.array([0, 1.0, 2.0])
+
+    assert_eq(sparse.elemwise(add, COO.from_numpy(x), 2.5), x + 2.5)
 
 
 @pytest.mark.parametrize("shape", [(0, 3), (3, 0), (2, 0, 3)])

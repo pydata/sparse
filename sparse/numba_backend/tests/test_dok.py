@@ -142,6 +142,38 @@ def test_getitem(shape, density, indices):
 
 
 @pytest.mark.parametrize(
+    "array",
+    [np.array(0), np.array(4), np.arange(3), np.arange(6).reshape(2, 3)],
+    ids=["scalar-fill", "scalar-stored", "vector", "matrix"],
+)
+def test_getitem_empty_tuple(array):
+    result = DOK(array)[()]
+
+    if array.ndim == 0:
+        assert np.isscalar(result)
+    else:
+        assert isinstance(result, DOK)
+    assert_eq(result, array[()])
+
+
+@pytest.mark.parametrize(
+    "array",
+    [np.array(4), np.arange(3), np.arange(6).reshape(2, 3)],
+    ids=["scalar", "vector", "matrix"],
+)
+@pytest.mark.parametrize("value", [0, 7])
+def test_setitem_empty_tuple(array, value):
+    dense = array.copy()
+    dok = DOK(array)
+
+    dok[()] = value
+    dense[()] = value
+
+    assert_eq(dok, dense)
+    assert dok.nnz == np.count_nonzero(dense)
+
+
+@pytest.mark.parametrize(
     "shape, density, indices",
     [
         ((10, 10), 0.8, ([0, 4, 5],)),
@@ -187,6 +219,8 @@ def test_getitem_index_error(shape, density, indices):
         ((2, 3), (slice(1, 2), 1), ()),
         ((2, 3), (slice(1, 2), 1), (1,)),
         ((2, 3), (0, 2), ()),
+        ((2, 3), (...,), (3,)),
+        ((2, 3), (...,), (2, 1)),
         ((2, 3), ([0, 1], [1, 2]), (2,)),
         ((2, 3), ([0, 1], [1, 2]), ()),
         ((4,), ([1, 3]), ()),
@@ -200,6 +234,26 @@ def test_setitem(shape, index, value_shape, rng):
 
     s[index] = value
     x[index] = value
+
+    assert_eq(x, s)
+
+
+@pytest.mark.parametrize(
+    "index, value_shape",
+    [
+        ((0, slice(None)), (2,)),
+        ((0, slice(None)), (4,)),
+        ((slice(None), slice(None)), (2, 2)),
+        ((slice(None), slice(None, None, 2)), (3,)),
+        ((slice(None), slice(1, 1)), (2,)),
+    ],
+)
+def test_setitem_incompatible_shape_leaves_data_unchanged(index, value_shape):
+    x = np.arange(6).reshape(2, 3)
+    s = DOK.from_numpy(x)
+
+    with pytest.raises(ValueError):
+        s[index] = np.zeros(value_shape)
 
     assert_eq(x, s)
 

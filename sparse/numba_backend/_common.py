@@ -1330,8 +1330,12 @@ def _parse_einsum_input(operands):
             raise ValueError(f"Output character {char} did not appear in the input")
 
     # Make sure number operands is equivalent to the number of terms
-    if len(input_subscripts.split(",")) != len(operands):
+    terms = input_subscripts.split(",")
+    if len(terms) != len(operands):
         raise ValueError("Number of einsum subscripts must be equal to the number of operands.")
+    for i, (term, operand) in enumerate(zip(terms, operands, strict=True)):
+        if len(term) != operand.ndim:
+            raise ValueError(f"Expected {len(term)} dimensions for operand {i}, got {operand.ndim}.")
 
     return (input_subscripts, output_subscript, operands)
 
@@ -2014,7 +2018,7 @@ def moveaxis(a, source, destination):
 
 def pad(array, pad_width, mode="constant", **kwargs):
     """
-    Performs the equivalent of [`sparse.SparseArray`][]. Note that
+    Performs the equivalent of [`numpy.pad`][] for [`sparse.SparseArray`][]. Note that
     this function returns a new array instead of a view.
 
     Parameters
@@ -3167,8 +3171,8 @@ def repeat(a, repeats, axis: int | None = None):
         a = a.reshape(-1)
         axis = 0
         axis_is_none = True
-    if axis < 0:
-        axis = a.ndim + axis
+    else:
+        axis = normalize_axis(axis, a.ndim)
     axes[a.ndim - 1], axes[axis] = axes[axis], axes[a.ndim - 1]
     new_shape[axis] *= repeats
     a = expand_dims(a, axis=axis + 1)
@@ -3263,6 +3267,7 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
         Default: 1.
     axis : int
         The axis along which the difference is taken. Default: -1.
+        For positive orders, the axis must be in the range ``[-x.ndim, x.ndim)``.
 
     Returns
     -------
@@ -3277,8 +3282,7 @@ def diff(x, axis=-1, n=1, prepend=None, append=None):
     if n < 0:
         raise ValueError(f"order must be non-negative but got {n}")
 
-    if axis < 0:
-        axis = x.ndim + axis
+    axis = normalize_axis(axis, x.ndim)
     if prepend is not None:
         x = concatenate([prepend, x], axis=axis)
     if append is not None:

@@ -2171,6 +2171,54 @@ def test_argmax_argmin_constraint(func):
         func(s, axis=-3)
 
 
+@pytest.mark.parametrize(
+    ("shape", "axis"),
+    [
+        ((1, 2, 3), 0),
+        ((1, 2, 3), 1),
+        ((1, 2, 3), 2),
+        ((1, 2, 3), -2),
+        ((2, 1, 3), 0),
+        ((2, 1, 3), 2),
+        ((1, 1, 3), 2),
+        ((1, 1, 1), 0),
+        ((1, 1, 1), 1),
+        ((1, 2, 1), 1),
+        ((1, 2, 1), None),
+        ((1,), 0),
+        ((1,), None),
+        ((1, 0, 3), 2),
+    ],
+)
+@pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
+def test_argmax_argmin_preserves_singleton_axes(shape, axis, mode):
+    sparse_func, np_func = mode
+
+    arr = np.arange(int(np.prod(shape))).reshape(shape)
+    s_arr = sparse.COO.from_numpy(arr)
+
+    result = sparse_func(s_arr, axis=axis, keepdims=False)
+    expected = np_func(arr, axis=axis, keepdims=False)
+
+    assert result.shape == expected.shape
+    np.testing.assert_equal(result.todense(), expected)
+
+
+@pytest.mark.parametrize("fmt", [sparse.COO, sparse.GCXS, sparse.DOK])
+@pytest.mark.parametrize("mode", [(sparse.argmax, np.argmax), (sparse.argmin, np.argmin)])
+def test_argmax_argmin_singleton_axes_formats(fmt, mode):
+    sparse_func, np_func = mode
+
+    arr = np.arange(6).reshape(1, 2, 3)
+    s_arr = fmt.from_numpy(arr)
+
+    result = sparse_func(s_arr, axis=1)
+    expected = np_func(arr, axis=1)
+
+    assert result.shape == expected.shape
+    np.testing.assert_equal(result.todense(), expected)
+
+
 @pytest.mark.parametrize("config", [(np.inf, "isinf"), (np.nan, "isnan")])
 def test_isinf_isnan(config):
     obj, func_name = config
@@ -2540,6 +2588,13 @@ def test_repeat_invalid_input():
         sparse.repeat(COO.from_numpy(a), repeats=[2, 2, 2])
 
 
+def test_repeat_rejects_out_of_bounds_negative_axis():
+    array = COO.from_numpy(np.array([[0, 2], [0, 4]]))
+
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.repeat(array, repeats=2, axis=-3)
+
+
 @pytest.mark.parametrize("ndim", range(1, 5))
 @pytest.mark.parametrize("repeats", [1, 2, 3])
 def test_repeat(ndim, repeats):
@@ -2691,6 +2746,15 @@ def test_diff_negative_order(format, n):
         np.diff(array, n=n)
     with pytest.raises(ValueError, match="order must be non-negative"):
         sparse.diff(x, n=n)
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("axis", [-3, 2])
+def test_diff_invalid_axis(format, axis):
+    x = COO.from_numpy(np.array([[0, 1, 3], [2, 0, 0]])).asformat(format)
+    with pytest.raises(ValueError, match="Invalid axis index"):
+        sparse.diff(x, axis=axis)
+    assert sparse.diff(x, axis=axis, n=0) is x
 
 
 def test_diff_invalid_type():

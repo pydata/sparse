@@ -7,6 +7,7 @@ from numpy.lib.mixins import NDArrayOperatorsMixin
 
 from ._slicing import normalize_index
 from ._sparse_array import SparseArray
+from ._umath import _get_broadcast_shape
 from ._utils import equivalent
 
 
@@ -336,7 +337,7 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
         if not isinstance(key, tuple):
             key = (key,)
 
-        if all(isinstance(k, Iterable) for k in key):
+        if len(key) != 0 and all(isinstance(k, Iterable) for k in key):
             if len(key) != self.ndim:
                 raise NotImplementedError(f"Index sequences for all {self.ndim} array dimensions needed!")
             if not all(len(key[0]) == len(k) for k in key):
@@ -368,6 +369,9 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
         if not isinstance(value, SparseArray):
             value = np.asarray(value, dtype=self.dtype)
 
+        if isinstance(key, tuple) and not key:
+            key = Ellipsis
+
         # 1D fancy indexing
         if self.ndim == 1 and isinstance(key, Iterable) and all(isinstance(i, int | np.integer) for i in key):
             key = (key,)
@@ -387,6 +391,11 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
         key = normalize_index(key, self.shape)
 
         key_list = [int(k) if isinstance(k, Integral) else k for k in key]
+
+        # Validate before the recursive assignment can modify any entries.
+        if value.ndim and all(isinstance(k, int | slice) for k in key_list):
+            target_shape = tuple(len(range(k.start, k.stop, k.step)) for k in key_list if isinstance(k, slice))
+            _get_broadcast_shape(value.shape, target_shape, is_result=True)
 
         self._setitem(key_list, value)
 

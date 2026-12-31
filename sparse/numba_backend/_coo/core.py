@@ -1455,7 +1455,7 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
 
     def broadcast_to(self, shape):
         """
-        Performs the equivalent of [`sparse.COO`][]. Note that
+        Performs the equivalent of [`numpy.broadcast_to`][] for [`sparse.COO`][]. Note that
         this function returns a new array instead of a view.
 
         Parameters
