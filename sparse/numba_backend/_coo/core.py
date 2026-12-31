@@ -1287,8 +1287,10 @@ class COO(SparseArray, NDArrayOperatorsMixin):  # lgtm [py/missing-equals]
             raise ValueError("This array must be two-dimensional for this conversion to work.")
         row, col = self.coords
 
-        # Pass 3: count nonzeros in each row
         indptr = np.zeros(self.shape[0] + 1, dtype=np.int64)
+        # Valid rows index indptr, but NumPy 1.x bincount rejects uint64 even when the values fit in intp.
+        if row.dtype.kind == "u" and not np.can_cast(row.dtype, np.intp):
+            row = row.astype(np.intp)
         np.cumsum(np.bincount(row, minlength=self.shape[0]), out=indptr[1:])
 
         return scipy.sparse.csr_array((self.data, col, indptr), shape=self.shape)

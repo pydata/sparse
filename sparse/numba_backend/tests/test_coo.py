@@ -961,6 +961,22 @@ def test_op_scipy_sparse_left(func):
     assert_eq(func(x, y), func(xs, ys))
 
 
+@pytest.mark.parametrize("method", ["tocsr", "tocsc"])
+def test_uint64_scipy_conversion(method):
+    coords = [[0, 0, 2, 4], [2, 4, 0, 2]]
+    data = [3, 5, 7, 11]
+    x = COO(coords, data, shape=(6, 6), idx_dtype=np.uint64)
+    reference = scipy.sparse.coo_array((data, tuple(coords)), shape=x.shape)
+
+    result = getattr(x, method)()
+    expected = getattr(reference, method)()
+    np.testing.assert_array_equal(result.indptr, expected.indptr)
+    np.testing.assert_array_equal(result.indices, expected.indices)
+    np.testing.assert_array_equal(result.data, expected.data)
+    assert x.coords.dtype == np.uint64
+    np.testing.assert_array_equal(x.coords, coords)
+
+
 def test_cache_csr():
     x = sparse.random((10, 5), density=0.5).todense()
     s = COO(x, cache=True)
