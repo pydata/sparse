@@ -3123,7 +3123,7 @@ def vecdot(x1, x2, /, *, axis=-1):
     x1, x2 : array_like
         Input sparse arrays
     axis : int
-        The axis to reduce over.
+        The vector axis in each input. The remaining axes are broadcast together.
 
     Returns
     -------
@@ -3133,6 +3133,13 @@ def vecdot(x1, x2, /, *, axis=-1):
     ndmin = builtins.min((x1.ndim, x2.ndim))
     if not (-ndmin <= axis < ndmin) or x1.shape[axis] != x2.shape[axis]:
         raise ValueError("Shapes must match along `axis`.")
+
+    # Broadcasting prepends dimensions to the lower-rank input, shifting
+    # its non-negative vector axis. Align the vectors before multiplying.
+    if axis >= 0 and x1.ndim != x2.ndim:
+        x1 = moveaxis(x1, axis, -1)
+        x2 = moveaxis(x2, axis, -1)
+        axis = -1
 
     if np.issubdtype(x1.dtype, np.complexfloating):
         x1 = np.conjugate(x1)
