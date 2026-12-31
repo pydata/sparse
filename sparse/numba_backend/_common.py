@@ -3130,9 +3130,17 @@ def vecdot(x1, x2, /, *, axis=-1):
     out : Union[SparseArray, numpy.ndarray]
         Sparse or 0-D array containing dot product.
     """
+    from ._dok import DOK
+
     ndmin = builtins.min((x1.ndim, x2.ndim))
     if not (-ndmin <= axis < ndmin) or x1.shape[axis] != x2.shape[axis]:
         raise ValueError("Shapes must match along `axis`.")
+
+    # DOK does not implement transpose or reduction.
+    if isinstance(x1, DOK):
+        x1 = x1.asformat(COO)
+    if isinstance(x2, DOK):
+        x2 = x2.asformat(COO)
 
     # Broadcasting prepends dimensions to the lower-rank input, shifting
     # its non-negative vector axis. Align the vectors before multiplying.

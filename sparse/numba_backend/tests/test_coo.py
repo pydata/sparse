@@ -2506,6 +2506,16 @@ def test_vecdot_broadcast_columns(n):
     assert_eq(sparse.vecdot(columns, vector, axis=0), expected)
 
 
+@pytest.mark.parametrize("vector_type, matrix_type", [(DOK, COO), (COO, DOK), (DOK, DOK)])
+def test_vecdot_broadcast_dok(vector_type, matrix_type):
+    vector = vector_type.from_numpy(np.array([2]))
+    matrix = matrix_type.from_numpy(np.array([[3, 0, 5]]))
+    expected = np.array([6, 0, 10])
+
+    assert_eq(sparse.vecdot(vector, matrix, axis=0), expected)
+    assert_eq(sparse.vecdot(matrix, vector, axis=0), expected)
+
+
 @pytest.mark.parametrize(
     ("shape1", "shape2", "axis"),
     [
