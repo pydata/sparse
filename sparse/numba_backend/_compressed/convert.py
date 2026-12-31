@@ -16,10 +16,11 @@ def convert_to_flat(inds, shape, dtype):
     Converts the indices of either the compressed or uncompressed axes
     into a linearized form. Prepares the inputs for compute_flat.
     """
-    shape_bins = transform_shape(np.asarray(shape))
+    # Mixing signed strides with uint64 indices can round the product through float64.
+    shape_bins = transform_shape(np.asarray(shape)).astype(dtype)
     increments = List()
     for i in range(len(inds)):
-        increments.append((inds[i] * shape_bins[i]).astype(dtype))
+        increments.append(inds[i] * shape_bins[i])
 
     operations = 1
     for inc in increments[:-1]:
@@ -46,7 +47,7 @@ def compute_flat(increments, cols, operations):  # pragma: no cover
     positions = np.zeros(len(increments) - 1, dtype=np.intp)
     pos = len(increments) - 2
     for _ in range(operations):
-        to_add = 0
+        to_add = cols.dtype.type(0)
         for j in range(len(increments) - 1):
             to_add += increments[j][positions[j]]
 
