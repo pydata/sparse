@@ -21,7 +21,7 @@ def test_empty_index_arrays_can_be_passed_to_numba(idx_dtype):
     assert count_arrays(arrays) == 0
 
 
-@pytest.mark.parametrize("idx_dtype", [np.int8, np.int16, np.int32, np.int64])
+@pytest.mark.parametrize("idx_dtype", [np.int8, np.int16, np.int32, np.int64, np.uint64])
 @pytest.mark.parametrize("readonly", [False, True])
 @pytest.mark.filterwarnings("error::numba.core.errors.NumbaTypeSafetyWarning")
 def test_mixed_index_dtypes(idx_dtype, readonly):
@@ -115,7 +115,7 @@ def test_basic_slice_multiaxis_fill_value(compressed_axes, index, fill_value):
         np.testing.assert_array_equal(actual, expected)
 
 
-@pytest.mark.parametrize("idx_dtype", [np.int8, np.int16, np.int32, np.int64])
+@pytest.mark.parametrize("idx_dtype", [np.int8, np.int16, np.int32, np.int64, np.uint8])
 @pytest.mark.parametrize("compressed_axes", [(0,), (0, 2)])
 def test_basic_slice_index_dtypes(idx_dtype, compressed_axes):
     dense = np.arange(60).reshape(3, 4, 5)
@@ -127,6 +127,17 @@ def test_basic_slice_index_dtypes(idx_dtype, compressed_axes):
 
     assert_eq(result, dense[index])
     assert result.indices.dtype == x.indices.dtype
+
+
+def test_uint64_column_index_precision():
+    column = 2**53 + 1
+    x = sparse.GCXS(
+        (np.array([3, 5]), np.array([column - 1, column], dtype=np.uint64), np.array([0, 2])),
+        shape=(1, column + 1),
+        compressed_axes=(0,),
+    )
+
+    assert_eq(x[:, [column]], np.array([[5]]))
 
 
 @pytest.mark.parametrize("step", [2**63, -(2**63), 2**64, -(2**64)])
