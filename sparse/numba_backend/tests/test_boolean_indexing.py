@@ -127,3 +127,28 @@ def test_sparse_boolean_indexing_boolean_scalar(format, shape, mask):
     dense = np.full(shape, 3)
     x = sparse.COO.from_numpy(dense).asformat(format)
     assert_eq(x[mask], dense[mask])
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("fill_value", [0, 2])
+@pytest.mark.parametrize("mask_ndim", [1, 2, 3])
+def test_dense_boolean_indexing(format, fill_value, mask_ndim):
+    dense = np.full((3, 4, 2), fill_value)
+    dense[0, 1, 0] = 5
+    dense[2, 3, 1] = -4
+    mask = np.arange(np.prod(dense.shape[:mask_ndim])).reshape(dense.shape[:mask_ndim]) % 3 != 1
+    x = sparse.COO.from_numpy(dense, fill_value=fill_value).asformat(format)
+
+    result = x[mask]
+    assert isinstance(result, type(x))
+    assert_eq(result, dense[mask])
+    assert_eq(x[(mask,)], result)
+    assert_eq(x[mask.tolist()], result)
+
+
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+@pytest.mark.parametrize("mask_shape", [(4,), (2, 2), (2, 3, 1)])
+def test_dense_boolean_indexing_shape_mismatch(format, mask_shape):
+    x = sparse.zeros((2, 3), format=format)
+    with pytest.raises(IndexError, match="boolean index"):
+        x[np.zeros(mask_shape, dtype=bool)]
