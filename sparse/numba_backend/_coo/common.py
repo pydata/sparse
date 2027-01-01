@@ -1403,13 +1403,13 @@ def sort(x, /, *, axis=-1, descending=False, stable=False):
     return x
 
 
-def take(x, indices, /, *, axis=None):
+def take(a, indices, axis=None):
     """
     Returns elements of an array along an axis.
 
     Parameters
     ----------
-    x : SparseArray
+    a : SparseArray
         Input array.
     indices : ndarray
         Array indices. The array must be one-dimensional and have an integer data type.
@@ -1429,7 +1429,7 @@ def take(x, indices, /, *, axis=None):
         If the input array isn't and can't be converted to COO format.
     """
 
-    x = _validate_coo_input(x)
+    x = _validate_coo_input(a)
 
     if axis is None:
         x = x.flatten()
