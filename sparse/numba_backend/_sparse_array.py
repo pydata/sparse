@@ -300,6 +300,9 @@ class SparseArray:
         return np.asarray(self.todense(), *args, **kwargs)
 
     def __array_function__(self, func, types, args, kwargs):
+        if func is np.size:
+            return func.__wrapped__(*args, **kwargs)
+
         import sparse as module
 
         sparse_func = None
