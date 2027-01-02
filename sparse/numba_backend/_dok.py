@@ -500,7 +500,7 @@ class DOK(SparseArray, NDArrayOperatorsMixin):
             raise ValueError(f"Shape mismatch of indices ({idxs[0].shape}) and values ({values.shape})!")
         values = values.asformat("coo")
         default = np.asarray(values.fill_value, dtype=self.dtype)[()]
-        stored = dict(zip(map(tuple, values.coords.T.tolist()), values.data.astype(self.dtype).tolist(), strict=True))
+        stored = dict(zip(map(tuple, values.coords.T.tolist()), values.data.astype(self.dtype), strict=True))
         fill_value = self.fill_value
         data = self.data
         for i, idx in enumerate(zip(*idxs, strict=True)):

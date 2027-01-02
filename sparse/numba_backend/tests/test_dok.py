@@ -506,6 +506,24 @@ def test_setitem_sparse_value_fancy_index_fill_value():
     assert s.data == {(0, 0): 4.0, (2, 2): 3.0}
 
 
+@pytest.mark.parametrize(
+    "dtype, fill, value",
+    [
+        (np.uint64, 2**63, 2**63 - 1),
+        ("datetime64[ns]", 0, 1),
+    ],
+)
+def test_setitem_sparse_value_fancy_index_preserves_dtype(dtype, fill, value):
+    fill_value = np.array(fill, dtype=dtype)[()]
+    target = DOK((3,), dtype=dtype, fill_value=fill_value)
+    source = sparse.COO([[0]], np.array([value], dtype=dtype), shape=(2,), fill_value=fill_value)
+
+    target[[2, 0]] = source
+
+    assert target.nnz == 1
+    np.testing.assert_array_equal(target.todense(), np.array([fill, fill, value], dtype=dtype))
+
+
 def test_setitem_sparse_value_fancy_index_error():
     s = sparse.DOK((3, 3))
 
