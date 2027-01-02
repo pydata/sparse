@@ -460,7 +460,10 @@ class SparseArray:
             # unsigned for unsigned results, as NumPy combines uint64 and int64 to float64.
             count = np.asarray(n_cols, dtype=np.uint64 if data.dtype.kind == "u" else np.intp)
             with np.errstate(invalid="ignore"):
-                fill_value = np.asarray(self.fill_value).astype(data.dtype)
+                fill_value = np.asarray(self.fill_value)
+                # An infinite complex number times the count would have a nan as its imaginary part.
+                is_real = data.dtype.kind == "c" and fill_value.dtype.kind != "c"
+                fill_value = fill_value.astype(data.real.dtype if is_real else data.dtype)
                 # Ufuncs return a plain Python object for 0-D object arrays. Index with () for a scalar.
                 result_fill_value = np.asarray(reduce_super_ufunc(fill_value, count)).astype(data.dtype)[()]
 

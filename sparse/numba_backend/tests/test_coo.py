@@ -148,6 +148,17 @@ def test_sum_dtype_fill_value(dtype, format):
     np.testing.assert_array_equal(actual.todense(), expected)
 
 
+@pytest.mark.parametrize("format", ["coo", "gcxs"])
+def test_sum_infinite_fill_value_complex_dtype(format):
+    x = np.full((2, 5), np.inf)
+    x[0, 1] = 5
+    s = COO.from_numpy(x, fill_value=np.inf).asformat(format)
+
+    actual = s.sum(axis=1, dtype=np.complex128)
+
+    np.testing.assert_array_equal(actual.todense(), x.sum(axis=1, dtype=np.complex128))
+
+
 @pytest.mark.parametrize("reduction,kwargs", [("any", {}), ("all", {})])
 @pytest.mark.parametrize("axis", [None, 0, 1, 2, (0, 2), -3, (1, -1)])
 @pytest.mark.parametrize("keepdims", [True, False])
