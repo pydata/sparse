@@ -461,8 +461,8 @@ class SparseArray:
             count = np.asarray(n_cols, dtype=np.uint64 if data.dtype.kind == "u" else np.intp)
             with np.errstate(invalid="ignore"):
                 fill_value = np.asarray(self.fill_value).astype(data.dtype)
-                # Ufuncs return a plain Python object for 0-D object arrays.
-                result_fill_value = np.asarray(reduce_super_ufunc(fill_value, count)).astype(data.dtype)
+                # Ufuncs return a plain Python object for 0-D object arrays. Index with () for a scalar.
+                result_fill_value = np.asarray(reduce_super_ufunc(fill_value, count)).astype(data.dtype)[()]
 
         out = self._reduce_return(data, arr_attrs, result_fill_value)
 

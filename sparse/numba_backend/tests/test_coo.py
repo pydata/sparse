@@ -112,6 +112,8 @@ def test_small_integer_reduction_fill_value(reduction, dtype, fill_value, axis, 
     actual = getattr(s, reduction)(axis=axis)
 
     assert actual.dtype == expected.dtype
+    if axis is not None:
+        assert isinstance(actual.fill_value, np.generic)
     np.testing.assert_allclose(actual.todense(), expected)
 
 
