@@ -79,6 +79,51 @@ def test_property(func):
     assert xx == yy
 
 
+@pytest.mark.parametrize("format", ["coo", "gcxs", "dok"])
+@pytest.mark.parametrize(
+    "args, kwargs",
+    [
+        ((), {}),
+        ((None,), {}),
+        ((), {"axis": None}),
+        ((0,), {}),
+        ((1,), {}),
+        ((-1,), {}),
+        ((), {"axis": 0}),
+        ((), {"axis": 1}),
+        ((), {"axis": -1}),
+    ],
+)
+def test_size_axis(format, args, kwargs):
+    y = sparse.zeros((2, 3), format=format)
+    x = y.todense()
+    actual = np.size(y, *args, **kwargs)
+    assert actual == np.size(x, *args, **kwargs)
+    assert type(actual) is int
+
+
+def test_size_axis_errors_and_edges():
+    y = sparse.zeros((2, 3))
+    x = y.todense()
+    assert np.size(a=y, axis=0) == np.size(a=x, axis=0)
+    assert np.size(sparse.zeros((2, 0)), axis=0) == 2
+    assert np.size(sparse.zeros((2, 0)), axis=1) == 0
+    assert np.size(sparse.zeros(())) == 1
+    assert np.size(sparse.zeros(()), axis=None) == 1
+    assert np.size(y, axis=sparse.COO.from_numpy(np.array(1))) == 3
+    if np.lib.NumpyVersion(np.__version__) >= "2.4.0":
+        assert np.size(y, axis=(0, 1)) == 6
+        assert np.size(y, axis=()) == 1
+        with pytest.raises(ValueError, match="repeated axis"):
+            np.size(y, axis=(0, 0))
+    with pytest.raises(IndexError):
+        np.size(y, axis=2)
+    with pytest.raises(IndexError):
+        np.size(sparse.zeros(()), axis=0)
+    with pytest.raises(TypeError):
+        np.size(y, 0, 1)
+
+
 def test_broadcast_to_scalar():
     s = sparse.COO.from_numpy([0, 0, 1, 2])
     actual = np.broadcast_to(np.zeros_like(s, shape=()), (3,))
