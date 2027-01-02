@@ -455,7 +455,17 @@ class SparseArray:
                 # contribution of "no missing/fill elements" to a sum.
                 contribution = np.where(n_fill == 0, method.identity, contribution)
             data = method(data, contribution).astype(data.dtype)
-            result_fill_value = reduce_super_ufunc(self.fill_value, n_cols)
+            # Neither `n_cols` nor the result has to fit in the dtype of the array, so use the
+            # dtype of the result for the fill value and a wide one for the count. The count is
+            # unsigned for unsigned results, as NumPy combines uint64 and int64 to float64.
+            count = np.asarray(n_cols, dtype=np.uint64 if data.dtype.kind == "u" else np.intp)
+            with np.errstate(invalid="ignore"):
+                fill_value = np.asarray(self.fill_value)
+                # An infinite complex number times the count would have a nan as its imaginary part.
+                is_real = data.dtype.kind == "c" and fill_value.dtype.kind != "c"
+                fill_value = fill_value.astype(data.real.dtype if is_real else data.dtype)
+                # Ufuncs return a plain Python object for 0-D object arrays. Index with () for a scalar.
+                result_fill_value = np.asarray(reduce_super_ufunc(fill_value, count)).astype(data.dtype)[()]
 
         out = self._reduce_return(data, arr_attrs, result_fill_value)
 
